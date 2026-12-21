@@ -5,6 +5,7 @@ import type { OpenCodeContext } from "../adapters/opencode-carry.js"
 import { OPENCODE_VERSION } from "../adapters/opencode-translate.js"
 import { claimEventOnce } from "../event-claim.js"
 import { createInterfaceLogger, type Logger } from "../logging.js"
+import { resolveIdePid } from "../resolve-ide-pid.js"
 import { runHook } from "../runner.js"
 import type { Tool } from "../tool.js"
 import { createOpenCodeEventTranslator } from "./opencode-events.js"
@@ -145,11 +146,13 @@ export async function createOpenCodeProgram(
 
   /** One hook of OpenCode: the payload becomes the event of the interface. */
   const answerHook = async (kind: string, payload: unknown): Promise<unknown> => {
+    const idePid = resolveIdePid(adapter.ide)
     const result = await runHook({
       adapter,
       tools,
       payload: { kind, payload },
       logger,
+      ...(idePid === undefined ? {} : { idePid }),
     })
     return result.answer
   }

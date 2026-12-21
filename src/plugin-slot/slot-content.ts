@@ -133,10 +133,13 @@ ${callSessionEnv}  const tools = [
     interfaceModule.createAgentSettingsTool(),
     ...(await interfaceModule.loadRegisteredIdeTools()),
   ]
+  const adapter = interfaceModule.${adapterFactory}()
+  const idePid = interfaceModule.resolveIdePid(adapter.ide)
   const result = await interfaceModule.runHook({
-    adapter: interfaceModule.${adapterFactory}(),
+    adapter,
     tools,
     payload,
+    ...(idePid === undefined ? {} : { idePid }),
   })
   if (result.stdout) process.stdout.write(result.stdout)
 }

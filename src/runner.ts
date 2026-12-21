@@ -16,6 +16,8 @@ export interface HookRunInput {
   readonly tools: readonly Tool[]
   /** The payload the agentic IDE sends. */
   readonly payload: unknown
+  /** The PID of the IDE process that owns this session and its MCP servers, when known. */
+  readonly idePid?: number
   /** The logger of the run - the runner makes one when it is not given. */
   readonly logger?: Logger
 }
@@ -85,22 +87,26 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
     })
   }
   const eventWithPaths = withChangedPaths(event)
+  const enrichedEvent =
+    input.idePid !== undefined && eventWithPaths.idePid === undefined
+      ? { ...eventWithPaths, idePid: input.idePid }
+      : eventWithPaths
   const result = await dispatchEvent(
-    eventWithPaths,
+    enrichedEvent,
     input.tools,
     input.adapter,
-    { event: eventWithPaths, payload: input.payload },
+    { event: enrichedEvent, payload: input.payload },
     logger,
   )
   call.set({
     ide: input.adapter.ide,
     version: input.adapter.version,
-    kind: event.kind,
+    kind: enrichedEvent.kind,
     actions: result.carried,
     uncarried: result.uncarried.length,
   })
   call.end("answered")
-  return { stdout: toStdout(result.answer), event: eventWithPaths, answer: result.answer }
+  return { stdout: toStdout(result.answer), event: enrichedEvent, answer: result.answer }
 }
 
 /**

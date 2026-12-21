@@ -22,6 +22,8 @@ export interface EventBase {
   readonly sessionId: string
   /** The turn the event belongs to - the id of the prompt that opened it, when the IDE names it. */
   readonly promptId?: string
+  /** The PID of the IDE process that owns this session and its MCP servers, when known. */
+  readonly idePid?: number
 }
 
 /** The session of the agent started. */
