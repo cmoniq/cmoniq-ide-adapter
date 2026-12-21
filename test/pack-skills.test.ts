@@ -1,14 +1,11 @@
 import { strict as assert } from "node:assert"
-import { execFile } from "node:child_process"
+import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
-import { promisify } from "node:util"
 import { declaredSkills, packSkills } from "../src/pack/skills.js"
-
-const execFileAsync = promisify(execFile)
 
 /**
  * The reader of a skill: it reads the file of a skill, or the folder of the skills, while the
@@ -40,7 +37,11 @@ function digest(text) {
 
 if (mode === "hold") {
   const fd = openSync(target, "r")
-  await sleep(wait)
+  process.stdout.write("READY\\n")
+  await new Promise((resolve) => {
+    process.stdin.resume()
+    process.stdin.once("end", resolve)
+  })
   const text = readFileSync(fd, "utf8")
   process.stdout.write("HELD " + digest(text) + "\\n")
 } else {
@@ -55,7 +56,14 @@ if (mode === "hold") {
       const entries = existsSync(target) ? readdirSync(target, { withFileTypes: true }) : []
       const folders = entries
         .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name + "=" + readdirSync(join(target, entry.name)).length)
+        .flatMap((entry) => {
+          try {
+            return [entry.name + "=" + readdirSync(join(target, entry.name)).length]
+          } catch (err) {
+            if (err.code === "ENOENT") return []
+            throw err
+          }
+        })
       process.stdout.write("LIST " + folders.join(",") + "\\n")
     }
     if (wait > 0) await sleep(wait)
@@ -120,8 +128,8 @@ test("a reader of a skill of a plugin that is repacked finds the skill complete"
 
   // The reader reads the file of the skill while the plugin is repacked: every read has to
   // find a complete skill - the one in place or the new one.
-  const reading = execFileAsync(process.execPath, [reader, "read", skillFileOf(dir), "400", "0"])
-  await sleep(50)
+  const reading = spawnReader([reader, "read", skillFileOf(dir), "400", "0"])
+  await reading.waitFor("READ ")
   const known = new Set([fingerprint(version(1))])
   for (let round = 2; round <= 6; round++) {
     writeVersion(dir, round)
@@ -129,7 +137,7 @@ test("a reader of a skill of a plugin that is repacked finds the skill complete"
     packSkills({ pluginDir, skills: skillsOf(dir) })
     await sleep(30)
   }
-  const { stdout } = await reading
+  const { stdout } = await reading.done
 
   const lines = stdout.trim().split("\n").filter(Boolean)
   assert.ok(lines.length > 100, `the reader read too little to tell: ${lines.length} reads`)
@@ -163,12 +171,12 @@ test("the packing that removed the folder of the skills left a reader without a 
 
   // The packing of an earlier version of the pack script: the folder of the skills is removed
   // and the skills are copied into it again, so a reader that reads in between finds no skill.
-  const reading = execFileAsync(process.execPath, [reader, "read", skillFileOf(dir), "100", "5"])
-  await sleep(50)
+  const reading = spawnReader([reader, "read", skillFileOf(dir), "100", "5"])
+  await reading.waitFor("READ ")
   rmSync(join(pluginDir, "skills"), { recursive: true, force: true })
-  await sleep(150)
+  await reading.waitFor("MISSING ENOENT")
   packSkills({ pluginDir, skills: skillsOf(dir) })
-  const { stdout } = await reading
+  const { stdout } = await reading.done
 
   assert.ok(
     stdout.includes("MISSING ENOENT"),
@@ -196,16 +204,16 @@ test("the skills of an older pack are removed in one step", async () => {
 
   // The reader lists the folder of the skills while the leftover is removed: it must never find
   // a skill folder that lost a file - a skill that is half removed.
-  const listing = execFileAsync(process.execPath, [
+  const listing = spawnReader([
     reader,
     "list",
     join(pluginDir, "skills"),
     "200",
     "0",
   ])
-  await sleep(50)
+  await listing.waitFor("LIST ")
   packSkills({ pluginDir, skills: [] })
-  const { stdout } = await listing
+  const { stdout } = await listing.done
 
   const lines = stdout.trim().split("\n").filter(Boolean)
   assert.ok(lines.length > 100, `the reader listed too little to tell: ${lines.length} reads`)
@@ -237,12 +245,13 @@ test("a reader that holds the file of a skill keeps it complete when the skill i
   writeVersion(dir, 1)
   packSkills({ pluginDir, skills: skillsOf(dir) })
 
-  // The reader opens the file of the skill and reads it after the pack: the skill is gone from
-  // the plugin, but the reader keeps the file it opened.
-  const holding = execFileAsync(process.execPath, [reader, "hold", skillFileOf(dir), "1", "400"])
-  await sleep(100)
+  // The reader opens the file of the skill and signals READY before the pack removes it:
+  // the skill is gone from the plugin, but the reader keeps the file it opened.
+  const holding = spawnReader([reader, "hold", skillFileOf(dir), "1", "0"])
+  await holding.waitFor("READY\n")
   packSkills({ pluginDir, skills: [] })
-  const { stdout } = await holding
+  holding.endInput()
+  const { stdout } = await holding.done
 
   assert.ok(
     stdout.includes(fingerprint(version(1))),
@@ -331,6 +340,53 @@ test("a skill that carries folders below it is placed whole", () => {
 
   rmSync(dir, { recursive: true, force: true })
 })
+
+/** Spawns the reader script with marker waits on stdout and clean stdin release. */
+function spawnReader(args: readonly string[]): {
+  waitFor: (marker: string) => Promise<void>
+  endInput: () => void
+  done: Promise<{ stdout: string; stderr: string }>
+} {
+  const child = spawn(process.execPath, [...args], { stdio: ["pipe", "pipe", "pipe"] })
+  let stdout = ""
+  let stderr = ""
+  const waiters: { marker: string; resolve: () => void; reject: (err: Error) => void }[] = []
+  const flush = (): void => {
+    for (let i = waiters.length - 1; i >= 0; i--) {
+      if (stdout.includes(waiters[i].marker)) waiters.splice(i, 1)[0].resolve()
+    }
+  }
+  const failAll = (err: Error): void => {
+    while (waiters.length > 0) waiters.pop()!.reject(err)
+  }
+  const done = new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
+    child.stdout.setEncoding("utf8")
+    child.stderr.setEncoding("utf8")
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk
+      flush()
+    })
+    child.stderr.on("data", (chunk: string) => { stderr += chunk })
+    child.on("error", (err) => { failAll(err); reject(err) })
+    child.on("close", (code) => {
+      if (code !== 0) {
+        const err = new Error(`reader exited with code ${code}: ${stderr || stdout}`)
+        failAll(err)
+        reject(err)
+        return
+      }
+      failAll(new Error(`reader exited before expected output: ${stderr || stdout}`))
+      resolve({ stdout, stderr })
+    })
+  })
+  return {
+    waitFor: (marker) => stdout.includes(marker)
+      ? Promise.resolve()
+      : new Promise((resolve, reject) => { waiters.push({ marker, resolve, reject }) }),
+    endInput: () => { child.stdin.end() },
+    done,
+  }
+}
 
 /** Waits for the given number of milliseconds. */
 function sleep(milliseconds: number): Promise<void> {

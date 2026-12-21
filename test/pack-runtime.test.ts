@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert"
-import { execFile } from "node:child_process"
+import { execFile, spawn } from "node:child_process"
 import { cpSync, existsSync, lstatSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -31,9 +31,17 @@ const CMON_LOGGING: PackedPackage = {
  * and the use - a pack that swaps the runtime in between is exactly what has to stay safe.
  */
 const READER = `const url = process.argv[2]
-const delay = Number(process.argv[3] ?? 0)
+const mode = process.argv[3] ?? "0"
 const mod = await import(url)
-await new Promise((resolve) => setTimeout(resolve, delay))
+if (mode === "--wait-stdin") {
+  process.stdout.write("READY\\n")
+  await new Promise((resolve) => {
+    process.stdin.resume()
+    process.stdin.once("end", resolve)
+  })
+} else {
+  await new Promise((resolve) => setTimeout(resolve, Number(mode)))
+}
 try {
   console.log("OK " + mod.redactText("token=secret-value"))
 } catch (err) {
@@ -90,15 +98,16 @@ test("the packing of a runtime without a gap is what keeps the rules", async () 
   writeFileSync(reader, READER)
 
   packRuntime({ runtimeDir, packages: [CMON_LOGGING] })
-  const output = await runReader(reader, runtimeDir, 300, async () => {
-    // The packing of an earlier version of the pack script: the runtime is removed and
-    // copied again, so a reader that starts in between finds no rules. The runtime is
-    // removed after the reader has loaded the package and before it uses it.
-    await sleep(150)
-    rmSync(runtimeDir, { recursive: true, force: true })
-    await sleep(300)
-    legacyPack(runtimeDir)
-  })
+  const moduleUrl = pathToFileURL(
+    join(runtimeDir, "node_modules", "@cmoniq", "cmoniq-logging", "dist", "src", "index.js"),
+  ).href
+  const session = startSyncedReader(reader, moduleUrl)
+  // Wait until the reader has finished importing the package before creating the legacy gap,
+  // then release the reader inside the gap so it attempts to read the removed rules file.
+  await session.ready
+  rmSync(runtimeDir, { recursive: true, force: true })
+  const output = await session.release()
+  legacyPack(runtimeDir)
 
   assert.ok(
     output.stdout.includes("[REDACTION FAILED]"),
@@ -110,20 +119,80 @@ test("the packing of a runtime without a gap is what keeps the rules", async () 
 
 /**
  * Runs the reader of a runtime.
- *
- * The `during` callback runs while the reader works, so a pack can happen in between.
  */
 async function runReader(
   reader: string,
   runtimeDir: string,
   delay = 30,
-  during?: () => Promise<void>,
 ): Promise<{ stdout: string; stderr: string }> {
   const module = pathToFileURL(join(runtimeDir, "node_modules", "@cmoniq", "cmoniq-logging", "dist", "src", "index.js")).href
-  const running = execFileAsync(process.execPath, [reader, module, String(delay)])
-  if (during) await during()
-  const { stdout, stderr } = await running
+  const { stdout, stderr } = await execFileAsync(process.execPath, [reader, module, String(delay)])
   return { stdout, stderr }
+}
+
+/**
+ * Spawns a reader that pauses after importing the module and prints READY until stdin closes.
+ */
+function startSyncedReader(
+  reader: string,
+  moduleUrl: string,
+): { ready: Promise<void>; release: () => Promise<{ stdout: string; stderr: string }> } {
+  const child = spawn(process.execPath, [reader, moduleUrl, "--wait-stdin"], {
+    stdio: ["pipe", "pipe", "pipe"],
+  })
+  let stdout = ""
+  let stderr = ""
+  let resolveReady!: () => void
+  let rejectReady!: (err: Error) => void
+  let readySettled = false
+  const ready = new Promise<void>((resolve, reject) => {
+    resolveReady = resolve
+    rejectReady = reject
+  })
+  const finished = new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
+    child.stdout.setEncoding("utf8")
+    child.stderr.setEncoding("utf8")
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk
+      if (!readySettled && stdout.includes("READY\n")) {
+        readySettled = true
+        resolveReady()
+      }
+    })
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk
+    })
+    child.on("error", (err) => {
+      if (!readySettled) {
+        readySettled = true
+        rejectReady(err)
+      }
+      reject(err)
+    })
+    child.on("close", (code) => {
+      if (code !== 0) {
+        const err = new Error(`reader exited with code ${code}: ${stderr || stdout}`)
+        if (!readySettled) {
+          readySettled = true
+          rejectReady(err)
+        }
+        reject(err)
+        return
+      }
+      if (!readySettled) {
+        readySettled = true
+        rejectReady(new Error(`reader exited before READY: ${stderr || stdout}`))
+      }
+      resolve({ stdout, stderr })
+    })
+  })
+  return {
+    ready,
+    release: () => {
+      child.stdin.end()
+      return finished
+    },
+  }
 }
 
 /** Copies the packages into a runtime the way the pack script did before the swap. */
