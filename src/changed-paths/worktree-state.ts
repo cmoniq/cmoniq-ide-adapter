@@ -8,7 +8,7 @@
  */
 
 import { createHash } from "node:crypto"
-import { lstatSync, readFileSync, readlinkSync } from "node:fs"
+import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs"
 import { join } from "node:path"
 import { git } from "../tools/session-worktree/git.js"
 
@@ -34,7 +34,13 @@ export function readWorktreeState(worktree: string): WorktreeState {
 
 /** The paths of the files the worktree has changed: created, changed, deleted and renamed. */
 function changedPathsOfWorktree(worktree: string): string[] {
-  const output = git(worktree, ["status", "--porcelain", "-z", "--untracked-files=all"])
+  if (!existsSync(worktree)) return []
+  let output: string
+  try {
+    output = git(worktree, ["status", "--porcelain", "-z", "--untracked-files=all"])
+  } catch {
+    return []
+  }
   const paths: string[] = []
   const entries = output.split("\0")
   for (let index = 0; index < entries.length; index++) {
