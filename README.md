@@ -36,7 +36,10 @@ names it, the turn (`promptId`). An observational event reaches only the tools t
 `observational: true`: an observation is written down, it never acts on a session.
 
 A `prompt` carries its origin - `user`, `program` or `unknown` - as the marks of the prompt
-name it: Claude Code and Codex fire `UserPromptSubmit` only for a typed prompt, Antigravity
+name it: Claude Code fires `UserPromptSubmit` for a typed prompt, Codex fires
+`UserPromptSubmit` for a typed prompt (`hook:UserPromptSubmit`, `origin: "user"`) and for the
+ChatGPT desktop app's app-generated next-message suggestion request
+(`prompt:app-generated-suggestion`, `origin: "program"`), Antigravity
 leaves `USER_INPUT` as the last entry of its transcript for a typed prompt and a wakeup leaves
 another entry, and in OpenCode the TUI plugin of the slot sets `metadata.origin: "user"` on a
 typed prompt while a program sets `metadata.origin: "program"` (with

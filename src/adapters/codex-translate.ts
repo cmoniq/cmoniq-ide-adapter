@@ -41,6 +41,15 @@ const OBSERVATIONAL_HOOKS: ReadonlySet<string> = new Set([
 const PATCH_FILE_LINE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/m
 
 /**
+ * Prefix of ChatGPT/Codex desktop's app-generated next-message suggestion request.
+ *
+ * The desktop app sends this prompt through `UserPromptSubmit` even though the user did not
+ * type it; classifying it as `origin: "program"` keeps it from opening an unread user record.
+ */
+const CODEX_APP_GENERATED_SUGGESTION_PREFIX =
+  "This is an app-generated request for a suggested next user message."
+
+/**
  * The event of a payload of Codex.
  *
  * A payload of an unknown shape names the field it did not carry, so the line that reports
@@ -79,6 +88,7 @@ export function translateCodexPayload(payload: unknown): Translation {
     case "UserPromptSubmit": {
       const prompt = readString(root, "prompt")
       if (!prompt) return { ok: false, missingField: "prompt" }
+      const isAppSuggestion = prompt.trimStart().startsWith(CODEX_APP_GENERATED_SUGGESTION_PREFIX)
       return {
         ok: true,
         event: buildPromptEvent({
@@ -87,8 +97,11 @@ export function translateCodexPayload(payload: unknown): Translation {
           sessionId: { value: sessionId, field: "session_id" },
           prompt: { value: prompt, field: "prompt" },
           paths: CODEX_PROMPT_PATHS,
-          // Codex fires the hook only for a prompt the developer typed.
-          marks: [{ name: "hook:UserPromptSubmit", origin: "user" }],
+          marks: [
+            isAppSuggestion
+              ? { name: "prompt:app-generated-suggestion", origin: "program" }
+              : { name: "hook:UserPromptSubmit", origin: "user" },
+          ],
         }),
       }
     }

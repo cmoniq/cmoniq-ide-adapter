@@ -148,6 +148,18 @@ test("a prompt of Codex has the origin user, the model and no WARN line (SRQ-AIA
   deepStrictEqual(warnings, [])
 })
 
+test("an app-generated suggestion prompt of Codex desktop has the origin program and no WARN line (SRQ-AIA-016)", async () => {
+  const payload = {
+    ...readCodexPayload("0.178.0-alpha.5", "prompt.json"),
+    prompt:
+      "This is an app-generated request for a suggested next user message. The user did not write this message. Suggest one concise follow-up.",
+  }
+  const { event, warnings } = await runPrompt(createCodexAdapter({}), payload)
+  strictEqual(event.origin, "program")
+  deepStrictEqual(event.marks, ["prompt:app-generated-suggestion"])
+  deepStrictEqual(warnings, [])
+})
+
 test("a typed prompt of Antigravity has the origin user and no WARN line (SRQ-AIA-016)", async (t) => {
   const transcript = writeTranscript([{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "hi" }])
   t.after(transcript.remove)
