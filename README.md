@@ -56,7 +56,7 @@ if (result.stdout) process.stdout.write(result.stdout)
 | Event kind | When it fires |
 | :--- | :--- |
 | `session.start` | An agent session starts |
-| `prompt` | A prompt reaches the session (carries `origin`: `user`, `program`, or `unknown`) |
+| `prompt` | A prompt reaches the session (carries `origin`: `user`, `program`, or `unknown`; classifies Antigravity wakeups, Codex app-generated suggestions, Claude Code `<task-notification>` envelopes, and headless `ses_taskybara-*` OpenCode batch sessions as `program`) |
 | `tool.before` | The agent is about to invoke a tool |
 | `tool.after` | A tool call completed (carries worktree-attributed `changedPaths` when available) |
 | `compaction.before` | The IDE is about to compact context |

@@ -106,7 +106,7 @@ function translatePrompt(body: Record<string, unknown>): Translation {
   const text = readString(asRecord(body.prompt) ?? {}, "text")
   if (!text) return { ok: false, missingField: "prompt.text" }
   const metadata = asRecord(body.metadata)
-  const sender = readSender(metadata)
+  const sender = readSender(metadata, sessionId)
   return {
     ok: true,
     event: buildPromptEvent({
@@ -115,7 +115,7 @@ function translatePrompt(body: Record<string, unknown>): Translation {
       sessionId: { value: sessionId, field: "sessionID" },
       prompt: { value: text, field: "prompt.text" },
       paths: { promptId: "messageID", files: "prompt.files" },
-      marks: readMarks(metadata),
+      marks: readMarks(metadata, sessionId),
       ...(sender ? { sender } : {}),
       ...(metadata ? { metadata: { value: metadata, field: "metadata" } } : {}),
     }),

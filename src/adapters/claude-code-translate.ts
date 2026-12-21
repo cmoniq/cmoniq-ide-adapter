@@ -43,6 +43,23 @@ const LANDMARK_MARKER = "This is the start of a context section that holds"
 const RECALL_POINTER = "squirrelevant recall "
 
 /**
+ * Envelope tags of Claude Code background task notifications delivered via `UserPromptSubmit`.
+ *
+ * Claude Code delivers background command and monitor completion notices through the same hook
+ * as typed prompts; classifying them as `origin: "program"` prevents them from overriding the
+ * governing user message or leaking into human four-ears stats (SRQ-AIA-016).
+ */
+const CLAUDE_TASK_NOTIFICATION_OPEN = "<task-notification>"
+const CLAUDE_TASK_NOTIFICATION_CLOSE = "</task-notification>"
+const CLAUDE_TASK_NOTIFICATION_TASK_ID = "<task-id>"
+
+function isClaudeTaskNotification(prompt: string): boolean {
+  const trimmed = prompt.trimStart()
+  if (!trimmed.startsWith(CLAUDE_TASK_NOTIFICATION_OPEN)) return false
+  return trimmed.includes(CLAUDE_TASK_NOTIFICATION_CLOSE) || trimmed.includes(CLAUDE_TASK_NOTIFICATION_TASK_ID)
+}
+
+/**
  * The event of a payload of Claude Code.
  *
  * A payload of an unknown shape names the field it did not carry, so the line that reports
@@ -75,6 +92,7 @@ export function translateClaudeCodePayload(payload: unknown): Translation {
     case "UserPromptSubmit": {
       const prompt = readString(root, "prompt")
       if (!prompt) return { ok: false, missingField: "prompt" }
+      const isTaskNotification = isClaudeTaskNotification(prompt)
       return {
         ok: true,
         event: buildPromptEvent({
@@ -83,8 +101,11 @@ export function translateClaudeCodePayload(payload: unknown): Translation {
           sessionId: { value: sessionId, field: "session_id" },
           prompt: { value: prompt, field: "prompt" },
           paths: CLAUDE_CODE_PROMPT_PATHS,
-          // Claude Code fires the hook only for a prompt the developer typed.
-          marks: [{ name: "hook:UserPromptSubmit", origin: "user" }],
+          marks: [
+            isTaskNotification
+              ? { name: "prompt:task-notification", origin: "program" }
+              : { name: "hook:UserPromptSubmit", origin: "user" },
+          ],
         }),
       }
     }

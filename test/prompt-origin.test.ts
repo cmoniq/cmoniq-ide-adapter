@@ -57,10 +57,17 @@ function writeTranscript(entries: readonly Record<string, unknown>[]): { path: s
   return { path, remove: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
-/** The OpenCode prompt payload with the given metadata. */
-function openCodePrompt(metadata?: Record<string, unknown>): unknown {
+/** The OpenCode prompt payload with the given metadata and optional sessionID override. */
+function openCodePrompt(metadata?: Record<string, unknown>, sessionID?: string): unknown {
   const recorded = readOpenCodePayload("prompt.json") as { kind: string; payload: Record<string, unknown> }
-  return { ...recorded, payload: { ...recorded.payload, ...(metadata ? { metadata } : {}) } }
+  return {
+    ...recorded,
+    payload: {
+      ...recorded.payload,
+      ...(sessionID ? { sessionID } : {}),
+      ...(metadata ? { metadata } : {}),
+    },
+  }
 }
 
 test("a program-marked prompt of OpenCode has the origin program, the sender and no WARN line (SRQ-AIA-016)", async () => {
@@ -121,6 +128,24 @@ test("a prompt of OpenCode with both marks is unknown and writes one WARN line n
   ok(warnings[0]!.includes("metadata.origin:user") && warnings[0]!.includes("metadata.harness"), warnings[0])
 })
 
+test("a headless taskybara session prompt of OpenCode has origin program, sender taskybara and no WARN line (SRQ-AIA-016)", async () => {
+  const sid = "ses_taskybara-t-966553-1797886187035"
+  const { event, warnings } = await runPrompt(createOpenCodeAdapter({}), openCodePrompt(undefined, sid))
+  strictEqual(event.origin, "program")
+  deepStrictEqual(event.marks, ["session:taskybara"])
+  deepStrictEqual(event.sender, { name: "taskybara", sessionId: sid })
+  deepStrictEqual(event.sources.sender, { ide: "opencode", field: "sessionID" })
+  deepStrictEqual(warnings, [])
+})
+
+test("a taskybara OpenCode prompt also carrying a TUI user mark resolves to unknown with one WARN line (SRQ-AIA-016)", async () => {
+  const sid = "ses_taskybara-t-966553-1797886187035"
+  const { event, warnings } = await runPrompt(createOpenCodeAdapter({}), openCodePrompt({ origin: "user" }, sid))
+  strictEqual(event.origin, "unknown")
+  strictEqual(warnings.length, 1)
+  ok(warnings[0]!.includes("metadata.origin:user") && warnings[0]!.includes("session:taskybara"), warnings[0])
+})
+
 test("a prompt of Claude Code has the origin user, every field with its source and no WARN line (SRQ-AIA-016)", async () => {
   const payload = readClaudeCodePayload("prompt.json")
   const { event, warnings } = await runPrompt(createClaudeCodeAdapter(), payload)
@@ -133,6 +158,29 @@ test("a prompt of Claude Code has the origin user, every field with its source a
   deepStrictEqual(event.ideDetails, { scratchpad_dir: payload.scratchpad_dir, hook_event_name: "UserPromptSubmit" })
   deepStrictEqual(event.sources.permissionMode, { ide: "claude-code", field: "permission_mode" })
   deepStrictEqual(event.sources["ideDetails.scratchpad_dir"], { ide: "claude-code", field: "scratchpad_dir" })
+  deepStrictEqual(warnings, [])
+})
+
+test("a Claude Code <task-notification> prompt has origin program and no WARN line (SRQ-AIA-016)", async () => {
+  const payload = {
+    ...readClaudeCodePayload("prompt.json"),
+    prompt:
+      '<task-notification>\n<task-id>bm6dj76cb</task-id>\n<summary>Monitor event: "t-dbf468 run"</summary>\n</task-notification>',
+  }
+  const { event, warnings } = await runPrompt(createClaudeCodeAdapter(), payload)
+  strictEqual(event.origin, "program")
+  deepStrictEqual(event.marks, ["prompt:task-notification"])
+  deepStrictEqual(warnings, [])
+})
+
+test("a human Claude Code prompt mentioning <task-notification> stays origin user (SRQ-AIA-016)", async () => {
+  const payload = {
+    ...readClaudeCodePayload("prompt.json"),
+    prompt: "<task-notification> parsing seems broken — please inspect it",
+  }
+  const { event, warnings } = await runPrompt(createClaudeCodeAdapter(), payload)
+  strictEqual(event.origin, "user")
+  deepStrictEqual(event.marks, ["hook:UserPromptSubmit"])
   deepStrictEqual(warnings, [])
 })
 
