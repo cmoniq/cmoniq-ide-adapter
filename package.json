@@ -30,7 +30,7 @@
     "assets"
   ],
   "scripts": {
-    "build": "rm -rf dist/src dist/test && tsc && chmod +x dist/src/cli.js",
+    "build": "node scripts/build_atomic.mjs",
     "pack:claude-code": "npm run build && node scripts/pack_plugin.mjs claude-code",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && if [ -f ../lib/run_tests.mjs ]; then node ../lib/run_tests.mjs \"dist/test/**/*.test.js\"; else node --test --test-concurrency=4 \"dist/test/**/*.test.js\"; fi",
