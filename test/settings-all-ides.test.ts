@@ -195,3 +195,18 @@ test("settings approve rolls out across Antigravity, Claude Code, Codex and repo
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+test("CLI prints usage and exits 0 on --help without side effects, and refuses unknown subcommands", () => {
+  const home = mkdtempSync(join(tmpdir(), "ide-adapter-help-"))
+  try {
+    const env = { HOME: home, XDG_CONFIG_HOME: join(home, ".config") }
+    assert.equal(runCli(["--help"], env), 0)
+    assert.equal(runCli(["settings", "--help"], env), 0)
+    assert.equal(runCli(["settings", "approve", "--help"], env), 0)
+    assert.equal(runCli(["settings", "bogus", "--help"], env), 1)
+    assert.equal(runCli(["bogus", "--help"], env), 1)
+    assert.throws(() => readFileSync(join(home, ".claude", "settings.json"), "utf8"))
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})

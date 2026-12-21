@@ -1,0 +1,19 @@
+# @cmoniq/cmoniq-ide-adapter
+
+> One hook interface across OpenCode, Claude Code, Codex, and Antigravity — unsupported actions are never faked.
+
+Unified hook events, actions, plugin slot management, and agent settings adapter for Cmoniq tools across OpenCode, Claude Code, Codex, and Antigravity.
+
+## Entry points
+- [README](README.md): Install, TypeScript API, canonical events and actions, and settings CLI.
+
+## TypeScript API
+- `createOpenCodeAdapter`, `createClaudeCodeAdapter`, `createCodexAdapter`, `createAntigravityAdapter`: Construct IDE adapters.
+- `runHook`, `dispatchEvent`: Translate hook payloads, dispatch to tools, and format native IDE responses.
+- `loadRegisteredIdeTools`, `installIdePlugin`, `inspectIdePlugins`: Load `ideHooks` from `~/.config/cmoniq/cmoniq-tools.json` and manage IDE plugin slots.
+
+## CLI commands
+- `ide-adapter settings plan`: Show tool and personal permission proposals with per-IDE translations.
+- `ide-adapter settings approve`: Write the approved permission lock and merge into Antigravity, Claude Code, and Codex.
+- `ide-adapter settings status`: Report pending proposals and drift between the lock and IDE settings files.
+- `ide-adapter settings adopt`: Remove redundant Antigravity grants already covered by approved rules.

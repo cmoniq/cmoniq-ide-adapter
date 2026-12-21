@@ -1,7 +1,7 @@
 {
   "name": "@cmoniq/cmoniq-ide-adapter",
   "version": "0.1.0",
-  "description": "the interface between cmoniq tools and agentic IDEs: one shape of events, one shape of actions, one adapter per IDE",
+  "description": "Unified hook events, actions, and settings adapter for agentic IDEs",
   "license": "FSL-1.1-ALv2",
   "repository": {
     "type": "git",
@@ -24,7 +24,10 @@
     }
   },
   "files": [
-    "dist/src"
+    "dist/src",
+    "README.md",
+    "llms.txt",
+    "assets"
   ],
   "scripts": {
     "build": "rm -rf dist/src dist/test && tsc && chmod +x dist/src/cli.js",

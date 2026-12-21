@@ -38,12 +38,34 @@ Commands:
   adopt      Remove the grants of Antigravity that an approved rule already covers
 `
 
-/** Run the command line; the process exits with 1 when the command is not one of the commands. */
+const SETTINGS_SUBCOMMANDS = new Set(["plan", "approve", "status", "adopt"])
+
+function isHelpFlag(arg: string | undefined): boolean {
+  return arg === "--help" || arg === "-h"
+}
+
+/** Run the command line; prints usage and exits 0 on --help, exits 1 on unknown commands. */
 export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): number {
-  const [command, subcommand] = argv
+  const [command, subcommand, ...rest] = argv
+  if (isHelpFlag(command)) {
+    process.stdout.write(USAGE)
+    return 0
+  }
   if (command !== "settings") {
     process.stderr.write(USAGE)
     return 1
+  }
+  if (isHelpFlag(subcommand)) {
+    process.stdout.write(USAGE)
+    return 0
+  }
+  if (subcommand === undefined || !SETTINGS_SUBCOMMANDS.has(subcommand)) {
+    process.stderr.write(USAGE)
+    return 1
+  }
+  if (rest.some((arg) => isHelpFlag(arg))) {
+    process.stdout.write(USAGE)
+    return 0
   }
   switch (subcommand) {
     case "plan":
