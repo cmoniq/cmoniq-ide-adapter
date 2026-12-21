@@ -49,7 +49,7 @@ const REQUIRED: Readonly<Record<Event["kind"], readonly string[]>> = {
 const ALLOWED: Readonly<Record<Event["kind"], readonly string[]>> = {
   "session.start": [...REQUIRED["session.start"]],
   prompt: [...REQUIRED.prompt, "promptId", "cwd", "model", "permissionMode", "transcriptPath"],
-  "tool.before": [...REQUIRED["tool.before"], "path", "command", "promptId", "cwd"],
+  "tool.before": [...REQUIRED["tool.before"], "path", "command", "input", "promptId", "cwd"],
   "tool.after": [...REQUIRED["tool.after"], "path", "command", "promptId", "cwd"],
   "compaction.before": [...REQUIRED["compaction.before"]],
   "compaction.after": [...REQUIRED["compaction.after"]],
@@ -101,6 +101,23 @@ test("a patch carries the file it changes as its path, not as a command", () => 
   strictEqual(event.tool, "apply_patch")
   strictEqual(event.path, "/tmp/codex-capture/test.txt")
   strictEqual(event.command, undefined)
+  // The patch is the argument of the call, under the name `command`: it is no command and no
+  // argument a tool reads as one.
+  strictEqual(event.input, undefined)
+})
+
+test("a tool call carries the arguments of the call, an MCP call included (SRQ-AIA-001)", () => {
+  // The recorded Bash call, renamed to the MCP search of reqcoon: Codex names an MCP call
+  // mcp__<server>__<tool> and carries its arguments in `tool_input`, the way it carries every call.
+  const arguments_ = { project: "rattorney", query: "batch task" }
+  const translation = translateCodexPayload({
+    ...readCodexPayload("0.178.0-alpha.5", "tool-before-bash.json"),
+    tool_name: "mcp__reqcoon__reqcoon_search",
+    tool_input: arguments_,
+  })
+  ok(translation.ok && translation.event?.kind === "tool.before")
+  strictEqual(translation.event.tool, "mcp__reqcoon__reqcoon_search")
+  deepStrictEqual(translation.event.input, arguments_)
 })
 
 test("the result of a tool call is the output Codex gives", () => {

@@ -113,3 +113,18 @@ test("a tool call carries the arguments of the call, an MCP call included (SRQ-A
   strictEqual(translation.event.tool, "mcp__reqcoon__reqcoon_search")
   deepStrictEqual(translation.event.input, arguments_)
 })
+
+test("the result of an MCP call is the text of its content blocks", () => {
+  // Claude Code hands the answer of an MCP call as the list of its content blocks.
+  const translation = translateClaudeCodePayload({
+    ...readClaudeCodePayload("tool-after-bash.json"),
+    tool_name: "mcp__reqcoon__reqcoon_search",
+    tool_input: { query: "batch task" },
+    tool_response: [
+      { type: "text", text: '{"total": 7}' },
+      { type: "text", text: "second block" },
+    ],
+  })
+  ok(translation.ok && translation.event?.kind === "tool.after")
+  strictEqual(translation.event.result, '{"total": 7}\nsecond block')
+})

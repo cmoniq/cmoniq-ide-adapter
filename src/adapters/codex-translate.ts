@@ -97,7 +97,15 @@ export function translateCodexPayload(payload: unknown): Translation {
       if (!tool) return { ok: false, missingField: "tool_name" }
       return {
         ok: true,
-        event: { kind: "tool.before", ide: CODEX_IDE, sessionId, tool, ...callFields(tool, root), ...turnFields },
+        event: {
+          kind: "tool.before",
+          ide: CODEX_IDE,
+          sessionId,
+          tool,
+          ...callFields(tool, root),
+          ...argumentsOf(tool, root),
+          ...turnFields,
+        },
       }
     }
     case "PostToolUse": {
@@ -154,6 +162,17 @@ function callFields(tool: string, root: Record<string, unknown>): { path?: strin
     return path === undefined ? {} : { path }
   }
   return command === undefined ? {} : { command }
+}
+
+/**
+ * The arguments of a tool call, the query of an MCP search included (SRQ-AIA-001).
+ *
+ * The patch of `apply_patch` is no argument a tool may read: it is named `command`, and a tool
+ * reads an argument of that name as a command. Its path is the field the patch hands on.
+ */
+function argumentsOf(tool: string, root: Record<string, unknown>): { input?: Record<string, unknown> } {
+  if (tool === "apply_patch") return {}
+  return { input: asRecord(root.tool_input) ?? {} }
 }
 
 /** The numbers of an observed hook - never the text it brings (SRQ-AIA-008). */

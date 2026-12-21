@@ -225,6 +225,13 @@ function countOccurrences(text: string, marker: string): number {
 /** The text of the result of a tool call, whatever shape Claude Code gives it. */
 function resultText(response: unknown): string {
   if (typeof response === "string") return response
+  // The answer of an MCP call is the list of its content blocks.
+  if (Array.isArray(response)) {
+    return response
+      .map((block) => asRecord(block)?.text)
+      .filter((text): text is string => typeof text === "string")
+      .join("\n")
+  }
   const record = asRecord(response)
   if (!record) return ""
   const file = asRecord(record.file)
