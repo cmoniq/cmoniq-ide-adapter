@@ -102,12 +102,23 @@ function readPayload() {
   }
 }
 
+/** Normalize Windows/WSL UNC paths to POSIX before entering the session workspace. */
+function normalizeWorkspacePath(raw) {
+  if (process.platform === "win32") return raw
+  const unc = raw.match(/^(?:\\\\\\\\|\\/\\/)wsl(?:\\.localhost|\\$)[\\\\/][^\\\\/]+([\\\\/].*)?$/i)
+  if (unc) return (unc[1] || "/").replaceAll("\\\\", "/")
+  const drv = raw.match(/^([A-Za-z]):[\\\\/](.*)$/)
+  if (drv) return \`/mnt/\${drv[1].toLowerCase()}/\${drv[2].replaceAll("\\\\", "/")}\`
+  return raw
+}
+
 /** Switch the hook process into the session workspace before tools inspect process.cwd(). */
 function enterWorkspace(payload) {
   if (!payload || typeof payload !== "object" || typeof payload.cwd !== "string" || !payload.cwd) return
-  if (!existsSync(payload.cwd)) return
+  const target = normalizeWorkspacePath(payload.cwd)
+  if (!existsSync(target)) return
   try {
-    process.chdir(payload.cwd)
+    process.chdir(target)
   } catch {
     // Keep the inherited working directory if the workspace path cannot be entered.
   }

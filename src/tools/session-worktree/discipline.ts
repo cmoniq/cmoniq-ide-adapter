@@ -8,10 +8,13 @@
  */
 
 import { existsSync } from "node:fs"
-import { basename, dirname, join } from "node:path"
+import { basename, join } from "node:path"
 
 /** The marker of a repository that declares the discipline of the worktree. */
 export const WORKTREE_MARKER = ".rattorney/worktree.json"
+
+/** Directory inside the primary checkout holding linked worktrees (excluded via `.git/info/exclude`). */
+export const WORKTREES_DIR = ".worktrees"
 
 /**
  * Whether the repository of a directory declares the worktree discipline.
@@ -34,13 +37,14 @@ export function sessionSlug(sessionId: string): string {
 /**
  * The name of the worktree of a session: `<project>.<slug>`.
  *
- * It follows the convention of the worktrees of this machine (`~/simon_ide.<name>`).
+ * Kept for callers that format a human-readable label; the on-disk path lives under
+ * `<root>/.worktrees/<slug>`.
  */
 export function worktreeNameFor(root: string, sessionId: string): string {
   return `${basename(root)}.${sessionSlug(sessionId)}`
 }
 
-/** The path of the worktree of a session: a sibling of the checkout of the project. */
+/** The path of the worktree of a session: inside `.worktrees/` under the primary checkout. */
 export function sessionWorktreePath(root: string, sessionId: string): string {
-  return join(dirname(root), worktreeNameFor(root, sessionId))
+  return join(root, WORKTREES_DIR, sessionSlug(sessionId))
 }

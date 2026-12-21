@@ -134,6 +134,7 @@ test("the strategy of the discipline creates a worktree with a branch of its own
 })
 
 test("the branch of a worktree follows the name of its directory", () => {
+  strictEqual(branchNameFor("/home/dev/project", "/home/dev/project/.worktrees/abc"), "session/abc")
   strictEqual(branchNameFor("/home/dev/project", "/home/dev/project.abc"), "session/abc")
   strictEqual(branchNameFor("/home/dev/project", "/home/dev/other"), "worktree/other")
   strictEqual(sanitizeRef("a name with spaces"), "a-name-with-spaces")

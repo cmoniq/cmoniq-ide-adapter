@@ -8,6 +8,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import type { AgenticIde } from "../events.js"
+import { antigravityWindowsBridgeFiles } from "./antigravity-windows-bridge.js"
 import { idePluginSlot } from "./slot-content.js"
 import {
   claudeCodeCachedPluginFiles,
@@ -49,9 +50,13 @@ export function installIdePlugin(options: InstallIdePluginOptions = {}): Install
 
   for (const ide of slotIdes(options.ides, env)) {
     const slot = idePluginSlot(ide, modulePath, env)
-    const filesToWrite = ide === "claude-code"
-      ? [...slot.files, ...claudeCodeCachedPluginFiles(modulePath, env)]
-      : slot.files
+    const extraFiles =
+      ide === "claude-code"
+        ? claudeCodeCachedPluginFiles(modulePath, env)
+        : ide === "antigravity"
+          ? antigravityWindowsBridgeFiles(env)
+          : []
+    const filesToWrite = [...slot.files, ...extraFiles]
     for (const file of filesToWrite) {
       mkdirSync(dirname(file.path), { recursive: true })
       writeFileSync(file.path, file.content, "utf8")

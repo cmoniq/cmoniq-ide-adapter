@@ -18,7 +18,12 @@ import {
   writeApprovedEntries,
   type PermissionEntry,
 } from "./settings/agent-settings.js"
-import { antigravityFiles, antigravityRule, adoptAntigravityFile, mergeAntigravityFile } from "./settings/antigravity.js"
+import {
+  antigravityRule,
+  antigravityTargetEntries,
+  adoptAntigravityFile,
+  mergeAntigravityFile,
+} from "./settings/antigravity.js"
 import { claudeCodeDrift, claudeCodeFile, claudeCodeRule, mergeClaudeCodeFile } from "./settings/claude-code.js"
 import { codexDrift, codexFiles, codexPrefixRule, mergeCodexFiles } from "./settings/codex.js"
 import { openCodeDrift, openCodeFile, openCodePermission } from "./settings/opencode.js"
@@ -93,11 +98,7 @@ function approveCommand(env: NodeJS.ProcessEnv): number {
   const lockPath = writeApprovedEntries(entries, env)
   process.stdout.write(`The approved entries are in ${lockPath}\n`)
 
-  const agyFiles = antigravityFiles(env)
-  for (const [frontEnd, path] of [
-    ["cli", agyFiles.cli],
-    ["desktop", agyFiles.desktop],
-  ] as const) {
+  for (const [frontEnd, path] of antigravityTargetEntries(env)) {
     const report = mergeAntigravityFile(path, frontEnd, entries, owned)
     process.stdout.write(
       `${path}: ${report.written.length} written, ${report.unchanged.length} in step, ${report.removed.length} removed\n`,
@@ -164,11 +165,7 @@ function statusCommand(env: NodeJS.ProcessEnv): number {
  */
 function adoptCommand(env: NodeJS.ProcessEnv): number {
   const entries = approvedEntries(env)
-  const agyFiles = antigravityFiles(env)
-  for (const [frontEnd, path] of [
-    ["cli", agyFiles.cli],
-    ["desktop", agyFiles.desktop],
-  ] as const) {
+  for (const [frontEnd, path] of antigravityTargetEntries(env)) {
     const report = adoptAntigravityFile(path, frontEnd, entries)
     process.stdout.write(`${path}: ${report.removed.length} redundant grants removed, ${report.kept.length} kept\n`)
     for (const rule of report.removed) process.stdout.write(`  removed ${rule}\n`)

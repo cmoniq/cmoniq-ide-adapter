@@ -2,6 +2,7 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs"
 import type { Translation } from "../adapter.js"
 import { observationEvent } from "../events.js"
 import { buildPromptEvent, type PromptMark, type SourcedValue } from "../prompt-event.js"
+import { normalizeWslPath } from "./wsl-paths.js"
 
 /** The version of the CLI of Antigravity the adapter was written for. */
 export const ANTIGRAVITY_VERSION = "1.5.27"
@@ -49,11 +50,11 @@ function translateSessionStart(
   record: Record<string, unknown>,
   sessionId: string,
 ): Translation {
-  const cwd = readString(record, "cwd")
-  if (!cwd) return { ok: false, missingField: "cwd" }
+  const rawCwd = readString(record, "cwd")
+  if (!rawCwd) return { ok: false, missingField: "cwd" }
   return {
     ok: true,
-    event: { kind: "session.start", ide: "antigravity", sessionId, cwd },
+    event: { kind: "session.start", ide: "antigravity", sessionId, cwd: normalizeWslPath(rawCwd) },
   }
 }
 
@@ -82,7 +83,15 @@ function translatePreInvocation(
   const lastUserInput = readString(record, "lastUserInput")
   if (!lastUserInput) return { ok: false, missingField: "lastUserInput" }
   const initialNumSteps = typeof record.initialNumSteps === "number" ? record.initialNumSteps : undefined
-  const tail = readTranscriptTail(readString(record, "transcriptPath"), initialNumSteps)
+  const rawCwd = readString(record, "cwd")
+  const rawTranscript = readString(record, "transcriptPath")
+  const normalizedTranscript = rawTranscript ? normalizeWslPath(rawTranscript) : undefined
+  const normalizedRecord: Record<string, unknown> = {
+    ...record,
+    ...(rawCwd ? { cwd: normalizeWslPath(rawCwd) } : {}),
+    ...(normalizedTranscript ? { transcriptPath: normalizedTranscript } : {}),
+  }
+  const tail = readTranscriptTail(normalizedTranscript, initialNumSteps)
   const marks: PromptMark[] = tail
     ? [{ name: `transcript:${tail.type}`, origin: tail.type === USER_INPUT_ENTRY ? "user" : "program" }]
     : []
@@ -90,7 +99,7 @@ function translatePreInvocation(
     ok: true,
     event: buildPromptEvent({
       ide: "antigravity",
-      payload: record,
+      payload: normalizedRecord,
       sessionId: { value: sessionId, field: "conversationId" },
       prompt: promptOfTurn(tail, lastUserInput),
       paths: { cwd: "cwd", model: "modelName", transcriptPath: "transcriptPath" },
@@ -214,14 +223,16 @@ function translateToolCall(
   const name = readString(toolCall, "name")
   if (!name) return { ok: false, missingField: "toolCall.name" }
   const { tool, args } = unwrapMcpCall(name, asRecord(toolCall.args) ?? {})
-  const path =
+  const rawPath =
     readString(args, "path") ??
     readString(args, "filePath") ??
     readString(args, "Path") ??
     readString(args, "TargetFile")
+  const path = rawPath ? normalizeWslPath(rawPath) : undefined
   const command = readString(args, "CommandLine") ?? readString(args, "command")
   const where = { ...(path ? { path } : {}), ...(command ? { command } : {}) }
-  const cwd = readString(record, "cwd")
+  const rawCwd = readString(record, "cwd")
+  const cwd = rawCwd ? normalizeWslPath(rawCwd) : undefined
   if (!after) {
     return {
       ok: true,

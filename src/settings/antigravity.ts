@@ -14,6 +14,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
+import { detectWindowsAntigravityConfigDir } from "../plugin-slot/antigravity-windows-bridge.js"
 import type { PermissionEffect, PermissionEntry } from "./agent-settings.js"
 
 /** The lists of the effects in a file of Antigravity. */
@@ -57,13 +58,31 @@ export function antigravityCovers(rule: PermissionEntry, grant: PermissionEntry)
   return grant.resource.startsWith(rule.resource.slice(0, -1))
 }
 
-/** The files of the two front ends of Antigravity. */
-export function antigravityFiles(env: NodeJS.ProcessEnv = process.env): { readonly cli: string; readonly desktop: string } {
+/** The files of the front ends of Antigravity (including Windows desktop config when running under WSL). */
+export function antigravityFiles(env: NodeJS.ProcessEnv = process.env): {
+  readonly cli: string
+  readonly desktop: string
+  readonly windowsDesktop?: string
+} {
   const home = env.HOME ?? ""
+  const winConfigDir = detectWindowsAntigravityConfigDir(env)
   return {
     cli: join(home, ".gemini", "antigravity-cli", "settings.json"),
     desktop: join(home, ".gemini", "config", "config.json"),
+    ...(winConfigDir ? { windowsDesktop: join(winConfigDir, "config.json") } : {}),
   }
+}
+
+/** Every Antigravity settings target file paired with its front-end schema kind. */
+export function antigravityTargetEntries(
+  env: NodeJS.ProcessEnv = process.env,
+): readonly (readonly ["cli" | "desktop", string])[] {
+  const files = antigravityFiles(env)
+  return [
+    ["cli", files.cli],
+    ["desktop", files.desktop],
+    ...(files.windowsDesktop ? ([["desktop", files.windowsDesktop]] as const) : []),
+  ]
 }
 
 /** The path of the list of the permissions inside a file of Antigravity. */

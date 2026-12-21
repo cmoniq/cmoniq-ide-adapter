@@ -5,7 +5,16 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os"
 import { join, dirname } from "node:path"
 
-import { antigravityCovers, antigravityRule, adoptAntigravityFile, mergeAntigravityFile, missingAntigravityEntries, parseAntigravityRule } from "../src/settings/antigravity.js"
+import {
+  antigravityCovers,
+  antigravityFiles,
+  antigravityRule,
+  antigravityTargetEntries,
+  adoptAntigravityFile,
+  mergeAntigravityFile,
+  missingAntigravityEntries,
+  parseAntigravityRule,
+} from "../src/settings/antigravity.js"
 import { planProposals, toolProposals } from "../src/settings/agent-settings.js"
 
 /**
@@ -207,6 +216,23 @@ test("the adoption removes the grants that an approved rule already covers", () 
     }
     assert.equal(document.colorScheme, "dark", "the file keeps what the adapter does not own")
     assert.deepEqual(document.permissions.allow.sort(), ["command(*)", "mcp(rattorney/*)"])
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test("antigravityTargetEntries includes Windows desktop config.json when ANTIGRAVITY_WINDOWS_CONFIG_DIR exists", () => {
+  const home = mkdtempSync(join(tmpdir(), "ide-adapter-win-agy-"))
+  const winConfigDir = join(home, "win-gemini-config")
+  mkdirSync(winConfigDir, { recursive: true })
+  try {
+    const withoutWin = antigravityTargetEntries({ HOME: home })
+    assert.equal(withoutWin.length, 2)
+    assert.equal(antigravityFiles({ HOME: home }).windowsDesktop, undefined)
+
+    const withWin = antigravityTargetEntries({ HOME: home, ANTIGRAVITY_WINDOWS_CONFIG_DIR: winConfigDir })
+    assert.equal(withWin.length, 3)
+    assert.deepEqual(withWin[2], ["desktop", join(winConfigDir, "config.json")])
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

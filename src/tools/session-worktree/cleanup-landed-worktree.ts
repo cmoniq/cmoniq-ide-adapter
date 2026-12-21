@@ -6,14 +6,13 @@
  * disappears), and the adapter removes it then - the IDE alone knows when a turn ends.
  */
 
-import { dirname, join } from "node:path"
 import {
   findLandedWorktree,
   findUntouchedSessionWorktree,
   removeLandedWorktree,
   waitUntilMovedOut,
 } from "./cleanup.js"
-import { declaresDiscipline, sessionWorktreePath, worktreeNameFor } from "./discipline.js"
+import { declaresDiscipline, sessionWorktreePath } from "./discipline.js"
 import { writeSessionWorktreeLog } from "./log.js"
 import type { SessionWorktreeLocation, SessionWorktreePort } from "./port.js"
 
@@ -45,9 +44,6 @@ export async function cleanupLandedWorktree(
     const candidates = [
       info?.directory,
       sessionWorktreePath(port.canonicalDirectory, sessionId),
-      includeUntouched
-        ? join(dirname(port.canonicalDirectory), worktreeNameFor(port.canonicalDirectory, sessionId))
-        : undefined,
     ].filter((directory): directory is string => typeof directory === "string")
 
     let landed

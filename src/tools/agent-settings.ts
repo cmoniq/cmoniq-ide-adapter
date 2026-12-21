@@ -12,23 +12,16 @@
  * entries is refused - the lock holds the decision of the developer.
  */
 import { approvedEntries, approvedSettingsPath, newProposals, retiredEntries } from "../settings/agent-settings.js"
-import { antigravityFiles, mergeAntigravityFile, missingAntigravityEntries } from "../settings/antigravity.js"
+import {
+  antigravityTargetEntries,
+  mergeAntigravityFile,
+  missingAntigravityEntries,
+} from "../settings/antigravity.js"
 import { claudeCodeDrift, claudeCodeFile, mergeClaudeCodeFile } from "../settings/claude-code.js"
 import { openCodeDrift, openCodeFile } from "../settings/opencode.js"
 import type { Action } from "../actions.js"
 import type { AgenticIde, Event, ToolBeforeEvent } from "../events.js"
 import type { ActionReport, Tool } from "../tool.js"
-
-/**
- * The front ends of Antigravity whose settings file keeps the entries the adapter writes.
- *
- * The overwrite test of the CLI of Antigravity 1.5.27 says so: a session that runs a command,
- * that asks for a permission and that changes the model does not rewrite the settings file, so
- * the entries the adapter writes stay in it. The file of the desktop is the shared configuration
- * of Antigravity, whose write of the permission rules keeps the fields the app does not know, so
- * the entries stay in it as well.
- */
-const FRONT_ENDS_WITH_THE_RE_APPLY: readonly ("cli" | "desktop")[] = ["cli", "desktop"]
 
 /** The commands of an agent that approve the settings of the agent. */
 const APPROVE_COMMANDS: readonly RegExp[] = [
@@ -80,9 +73,7 @@ function sessionStartActions(ide: AgenticIde, env: NodeJS.ProcessEnv): readonly 
 function reapplyApprovedEntries(env: NodeJS.ProcessEnv): void {
   const entries = approvedEntries(env)
   if (entries.length === 0) return
-  const files = antigravityFiles(env)
-  for (const frontEnd of FRONT_ENDS_WITH_THE_RE_APPLY) {
-    const path = files[frontEnd]
+  for (const [frontEnd, path] of antigravityTargetEntries(env)) {
     if (missingAntigravityEntries(path, frontEnd, entries).length === 0) continue
     // The merge keeps every entry the lock holds; the entries the adapter owned before are the
     // approved ones now, so nothing is removed here.

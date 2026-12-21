@@ -13,6 +13,7 @@
  */
 
 import { basename, dirname } from "node:path"
+import { WORKTREES_DIR } from "./discipline.js"
 import { git, gitCommonDir, gitSucceeds } from "./git.js"
 import { writeSessionWorktreeLog } from "./log.js"
 
@@ -87,6 +88,9 @@ export function sanitizeRef(name: string): string {
 export function branchNameFor(sourceDirectory: string, worktreeDirectory: string): string {
   const project = basename(sourceDirectory)
   const name = basename(worktreeDirectory)
+  if (basename(dirname(worktreeDirectory)) === WORKTREES_DIR) {
+    return `session/${sanitizeRef(name)}`
+  }
   const prefix = `${project}.`
   if (name.startsWith(prefix) && name.length > prefix.length) {
     return `session/${sanitizeRef(name.slice(prefix.length))}`
