@@ -1,0 +1,14 @@
+{
+  "type": "session.model.selected",
+  "data": {
+    "sessionID": "ses_da335c8b4ffeyYABi21WK7NQl4",
+    "model": {
+      "providerID": "openrouter",
+      "id": "anthropic/claude-sonnet-5"
+    },
+    "previous": {
+      "providerID": "openrouter",
+      "id": "anthropic/claude-haiku-4-5"
+    }
+  }
+}

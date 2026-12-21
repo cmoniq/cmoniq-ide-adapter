@@ -1,0 +1,83 @@
+/**
+ * The state of a worktree: the files git reports as changed, with a fingerprint of their
+ * content.
+ *
+ * The fingerprint is what turns two snapshots into a difference: git reports "the file is
+ * modified" for every state of a file, so two snapshots of a file compare equal unless the
+ * content behind them is compared too.
+ */
+
+import { createHash } from "node:crypto"
+import { lstatSync, readFileSync, readlinkSync } from "node:fs"
+import { join } from "node:path"
+import { git } from "../tools/session-worktree/git.js"
+
+/** The fingerprint of a file that is not there. */
+export const DELETED_FINGERPRINT = "deleted"
+
+/** The state of a worktree: the path of every changed file and the fingerprint of its content. */
+export type WorktreeState = ReadonlyMap<string, string>
+
+/**
+ * The state of the worktree, as git reports it.
+ *
+ * The ignore rules of the repository apply: git does not report a file the repository
+ * ignores.
+ */
+export function readWorktreeState(worktree: string): WorktreeState {
+  const state = new Map<string, string>()
+  for (const path of changedPathsOfWorktree(worktree)) {
+    state.set(path, fingerprintOf(join(worktree, path)))
+  }
+  return state
+}
+
+/** The paths of the files the worktree has changed: created, changed, deleted and renamed. */
+function changedPathsOfWorktree(worktree: string): string[] {
+  const output = git(worktree, ["status", "--porcelain", "-z", "--untracked-files=all"])
+  const paths: string[] = []
+  const entries = output.split("\0")
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index]
+    if (entry === undefined || entry === "") continue
+    const status = entry.slice(0, 2)
+    const path = entry.slice(3)
+    if (path === "") continue
+    paths.push(path)
+    if (status.includes("R") || status.includes("C")) {
+      // A rename names two paths: the one before the call and the one after it. Git prints
+      // the path before the call in the field that follows.
+      const before = entries[index + 1]
+      if (before !== undefined && before !== "") paths.push(before)
+      index += 1
+    }
+  }
+  return paths
+}
+
+/** The fingerprint of a file: the hash of its content, or the mark of a file that is gone. */
+function fingerprintOf(path: string): string {
+  try {
+    if (lstatSync(path).isSymbolicLink()) return `link:${readlinkSync(path)}`
+    return createHash("sha256").update(readFileSync(path)).digest("hex")
+  } catch {
+    return DELETED_FINGERPRINT
+  }
+}
+
+/**
+ * The paths that differ between two states of a worktree.
+ *
+ * A path is reported when it was not there before, when it is gone now, or when the content
+ * behind it is not the content that was there before.
+ */
+export function changedPathsBetween(before: WorktreeState, after: WorktreeState): string[] {
+  const changed: string[] = []
+  for (const [path, fingerprint] of after) {
+    if (before.get(path) !== fingerprint) changed.push(path)
+  }
+  for (const path of before.keys()) {
+    if (!after.has(path)) changed.push(path)
+  }
+  return changed.sort()
+}

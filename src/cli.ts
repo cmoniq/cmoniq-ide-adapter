@@ -1,0 +1,181 @@
+#!/usr/bin/env node
+/**
+ * The command line of the adapter: the settings of the agent.
+ *
+ * `settings plan` shows what the tools and the personal file ask for, with the translations of
+ * Antigravity, Claude Code, OpenCode and Codex; `settings approve` writes the lock of the
+ * approved entries and merges it into the IDE files (leaving git-managed OpenCode untouched and
+ * reporting any drift); `settings status` reports pending/retired proposals and per-IDE drift;
+ * `settings adopt` removes the grants of Antigravity that an approved rule already covers.
+ */
+import {
+  approvedEntries,
+  newProposals,
+  personalProposals,
+  planProposals,
+  retiredEntries,
+  toolProposals,
+  writeApprovedEntries,
+  type PermissionEntry,
+} from "./settings/agent-settings.js"
+import { antigravityFiles, antigravityRule, adoptAntigravityFile, mergeAntigravityFile } from "./settings/antigravity.js"
+import { claudeCodeDrift, claudeCodeFile, claudeCodeRule, mergeClaudeCodeFile } from "./settings/claude-code.js"
+import { codexDrift, codexFiles, codexPrefixRule, mergeCodexFiles } from "./settings/codex.js"
+import { openCodeDrift, openCodeFile, openCodePermission } from "./settings/opencode.js"
+
+/** The usage of the command line. */
+const USAGE = `Usage: ide-adapter settings <command> [options]
+
+Commands:
+  plan       Show the proposals of the tools and of the personal file, with per-IDE translations
+  approve    Write the lock of the approved entries and merge it into the IDE files
+  status     Report pending proposals and drift between the lock and the IDE files
+  adopt      Remove the grants of Antigravity that an approved rule already covers
+`
+
+/** Run the command line; the process exits with 1 when the command is not one of the commands. */
+export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): number {
+  const [command, subcommand] = argv
+  if (command !== "settings") {
+    process.stderr.write(USAGE)
+    return 1
+  }
+  switch (subcommand) {
+    case "plan":
+      return planCommand(env)
+    case "approve":
+      return approveCommand(env)
+    case "status":
+      return statusCommand(env)
+    case "adopt":
+      return adoptCommand(env)
+    default:
+      process.stderr.write(USAGE)
+      return 1
+  }
+}
+
+/** Format one proposal with its per-IDE translations. */
+function lineOf(entry: PermissionEntry): string {
+  const parts = [
+    `antigravity=${antigravityRule(entry)}`,
+    `claude=${claudeCodeRule(entry)}`,
+  ]
+  const oc = openCodePermission(entry)
+  if (oc) parts.push(`opencode=${oc.action}:${oc.resource}`)
+  const codex = codexPrefixRule(entry)
+  if (codex) parts.push(`codex=${codex}`)
+  return `${entry.effect.padEnd(5)} ${parts.join(" | ")}`
+}
+
+/** Show the proposals: the tools and the personal file, with what the lock holds already. */
+function planCommand(env: NodeJS.ProcessEnv): number {
+  const tools = toolProposals(env)
+  const personal = personalProposals(env)
+  const approved = new Set(approvedEntries(env).map((entry) => `${entry.kind}:${entry.resource}:${entry.effect}`))
+  process.stdout.write("The tools ask for:\n")
+  for (const proposal of tools) {
+    const known = approved.has(`${proposal.entry.kind}:${proposal.entry.resource}:${proposal.entry.effect}`)
+    process.stdout.write(`  ${known ? "[approved]" : "[proposed]"} ${proposal.tool}: ${lineOf(proposal.entry)}\n`)
+  }
+  process.stdout.write("The personal file asks for:\n")
+  for (const entry of personal) {
+    const known = approved.has(`${entry.kind}:${entry.resource}:${entry.effect}`)
+    process.stdout.write(`  ${known ? "[approved]" : "[proposed]"} ${lineOf(entry)}\n`)
+  }
+  return 0
+}
+
+/** Write the lock of the approved entries and merge it into Antigravity, Claude Code and Codex. */
+function approveCommand(env: NodeJS.ProcessEnv): number {
+  const owned = approvedEntries(env)
+  const entries = planProposals(env)
+  const lockPath = writeApprovedEntries(entries, env)
+  process.stdout.write(`The approved entries are in ${lockPath}\n`)
+
+  const agyFiles = antigravityFiles(env)
+  for (const [frontEnd, path] of [
+    ["cli", agyFiles.cli],
+    ["desktop", agyFiles.desktop],
+  ] as const) {
+    const report = mergeAntigravityFile(path, frontEnd, entries, owned)
+    process.stdout.write(
+      `${path}: ${report.written.length} written, ${report.unchanged.length} in step, ${report.removed.length} removed\n`,
+    )
+  }
+
+  const claudePath = claudeCodeFile(env)
+  const claudeReport = mergeClaudeCodeFile(claudePath, entries, owned)
+  process.stdout.write(
+    `${claudePath}: ${claudeReport.written.length} written, ${claudeReport.unchanged.length} in step, ${claudeReport.removed.length} removed\n`,
+  )
+
+  const codex = codexFiles(env)
+  const codexReport = mergeCodexFiles(codex, entries)
+  const codexConfigNotes = [
+    codexReport.approvalPolicy ? `approval_policy=${codexReport.approvalPolicy}` : "",
+    codexReport.sandboxMode ? `sandbox_mode=${codexReport.sandboxMode}` : "",
+  ].filter((note) => note !== "")
+  process.stdout.write(
+    `${codex.rules}: ${codexReport.rulesCount} rules written` +
+      (codexConfigNotes.length > 0 ? `; ${codex.config}: ${codexConfigNotes.join(", ")}` : "") +
+      "\n",
+  )
+
+  const ocPath = openCodeFile(env)
+  const ocMissing = openCodeDrift(ocPath, entries)
+  if (ocMissing.length === 0) {
+    process.stdout.write(`${ocPath}: in step (git-managed)\n`)
+  } else {
+    process.stdout.write(`${ocPath}: ${ocMissing.length} entries drift (git-managed, edit in repo)\n`)
+  }
+  return 0
+}
+
+/** Report pending/retired proposals and per-IDE drift against the approved lock. */
+function statusCommand(env: NodeJS.ProcessEnv): number {
+  const approved = approvedEntries(env)
+  const waiting = newProposals(env)
+  const retired = retiredEntries(env)
+  process.stdout.write(`The lock holds ${approved.length} approved entries.\n`)
+  if (waiting.length > 0) process.stdout.write(`${waiting.length} proposals wait for an approval.\n`)
+  if (retired.length > 0) process.stdout.write(`${retired.length} approved entries are retired.\n`)
+
+  const claudeMissing = claudeCodeDrift(claudeCodeFile(env), approved)
+  if (claudeMissing.length > 0) {
+    process.stdout.write(`Claude Code drift: ${claudeMissing.length} missing entries.\n`)
+  }
+  const ocMissing = openCodeDrift(openCodeFile(env), approved)
+  if (ocMissing.length > 0) {
+    process.stdout.write(`OpenCode drift: ${ocMissing.length} missing entries in ${openCodeFile(env)}.\n`)
+  }
+  const codexMissing = codexDrift(codexFiles(env), approved)
+  if (codexMissing.length > 0) {
+    process.stdout.write(`Codex drift: ${codexMissing.length} missing entries.\n`)
+  }
+  return 0
+}
+
+/**
+ * Remove the grants of Antigravity that an approved rule already covers.
+ *
+ * The grant of a person that an approved rule covers is redundant; the grants that no approved
+ * rule covers stay.
+ */
+function adoptCommand(env: NodeJS.ProcessEnv): number {
+  const entries = approvedEntries(env)
+  const agyFiles = antigravityFiles(env)
+  for (const [frontEnd, path] of [
+    ["cli", agyFiles.cli],
+    ["desktop", agyFiles.desktop],
+  ] as const) {
+    const report = adoptAntigravityFile(path, frontEnd, entries)
+    process.stdout.write(`${path}: ${report.removed.length} redundant grants removed, ${report.kept.length} kept\n`)
+    for (const rule of report.removed) process.stdout.write(`  removed ${rule}\n`)
+  }
+  return 0
+}
+
+if (process.argv[1]?.endsWith("cli.js")) {
+  process.exitCode = runCli(process.argv.slice(2))
+}

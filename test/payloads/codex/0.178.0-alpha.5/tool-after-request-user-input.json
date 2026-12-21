@@ -1,0 +1,23 @@
+{
+  "session_id": "01a27602-c159-7083-8e95-c53bec4bd4b3",
+  "turn_id": "01a27603-b3f7-73c2-b0ec-b023e11b36c6",
+  "transcript_path": "/home/dev/.codex/sessions/2026/12/14/rollout-2026-12-14T20-23-41-01a27602-c159-7083-8e95-c53bec4bd4b3.jsonl",
+  "cwd": "/tmp/codex-capture",
+  "hook_event_name": "PostToolUse",
+  "model": "gpt-6-luna",
+  "permission_mode": "default",
+  "tool_name": "request_user_input_async",
+  "tool_input": {
+    "questions": [
+      {
+        "title": "May I delete `/tmp/codex-capture/test.txt`?",
+        "options": [
+          "Yes, delete it",
+          "No, keep it"
+        ]
+      }
+    ]
+  },
+  "tool_response": "{\"accepted\":true}",
+  "tool_use_id": "call_392142088b4e46389b11b51b6303be7e"
+}

@@ -1,0 +1,92 @@
+import type { Action } from "./actions.js"
+import type { Adapter, CarryContext } from "./adapter.js"
+import type { Event } from "./events.js"
+import type { Logger } from "./logging.js"
+import type { Tool } from "./tool.js"
+
+/** An action the agentic IDE cannot carry, with the tool that asked for it. */
+export interface UncarriedAction {
+  /** The action the agentic IDE cannot carry. */
+  readonly action: Action
+  /** The id of the tool that asked for it. */
+  readonly tool: string
+  /** Why the agentic IDE cannot carry it. */
+  readonly reason: string
+}
+
+/** What the dispatcher did with one event. */
+export interface DispatchResult {
+  /** The answer the agentic IDE takes. */
+  readonly answer: unknown
+  /** The number of actions the agentic IDE carried out. */
+  readonly carried: number
+  /** The actions the agentic IDE cannot carry. */
+  readonly uncarried: readonly UncarriedAction[]
+}
+
+/**
+ * Hand one event to the tools and carry the actions they want into the answer of the
+ * agentic IDE.
+ *
+ * An action the agentic IDE cannot carry is never faked: the tool that asked for it is told
+ * the name of the action and the name of the agentic IDE (SRQ-AIA-003), and it may answer with
+ * the actions it wants instead.
+ */
+export async function dispatchEvent(
+  event: Event,
+  tools: readonly Tool[],
+  adapter: Adapter,
+  context: CarryContext,
+  logger: Logger,
+): Promise<DispatchResult> {
+  const asked: { tool: Tool; action: Action }[] = []
+  for (const tool of tools) {
+    // An observation is written down by the tools that observe; it never reaches the tools
+    // that act on a session (SRQ-AIA-008).
+    if (event.kind === "observation" && !tool.observational) continue
+    for (const action of await tool.handle(event)) asked.push({ tool, action })
+  }
+  if (asked.length === 0) return { answer: undefined, carried: 0, uncarried: [] }
+
+  const carried: Action[] = []
+  const uncarried: { tool: Tool; action: Action; reason: string }[] = []
+  for (const entry of asked) {
+    const reason = adapter.cannotCarry(entry.action, event)
+    if (reason === undefined) carried.push(entry.action)
+    else uncarried.push({ tool: entry.tool, action: entry.action, reason })
+  }
+
+  const replacements: Action[] = []
+  for (const entry of uncarried) {
+    if (!entry.tool.report) continue
+    const answer = await entry.tool.report({
+      action: entry.action,
+      ide: adapter.ide,
+      reason: entry.reason,
+    })
+    for (const action of answer ?? []) {
+      const reason = adapter.cannotCarry(action, event)
+      if (reason === undefined) {
+        replacements.push(action)
+        continue
+      }
+      logger.warn("the tool answered with an action the agentic IDE cannot carry", {
+        ide: adapter.ide,
+        action: action.kind,
+        tool: entry.tool.id,
+        reason,
+      })
+    }
+  }
+
+  const actions = [...carried, ...replacements]
+  return {
+    answer: actions.length > 0 ? await adapter.carry(actions, context) : undefined,
+    carried: actions.length,
+    uncarried: uncarried.map((entry) => ({
+      action: entry.action,
+      tool: entry.tool.id,
+      reason: entry.reason,
+    })),
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "session_id": "6878fbfe-c69c-4081-9f0c-01544c0c8503",
+  "transcript_path": "/home/dev/.claude/projects/-tmp-opencode-cc-record/6878fbfe-c69c-4081-9f0c-01544c0c8503.jsonl",
+  "cwd": "/tmp/opencode/cc-record",
+  "prompt_id": "888bbeee-12e6-414e-9650-531ecc877be9",
+  "permission_mode": "bypassPermissions",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+    "file_path": "/tmp/opencode/cc-record/target.txt"
+  },
+  "tool_use_id": "toolu_017AFqUvMUSsyjFjjSuCxCnJ"
+}

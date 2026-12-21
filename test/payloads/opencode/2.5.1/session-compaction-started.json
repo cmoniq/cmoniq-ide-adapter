@@ -1,0 +1,8 @@
+{
+  "type": "session.compaction.started",
+  "data": {
+    "sessionID": "ses_da335c8b4ffeyYABi21WK7NQl4",
+    "reason": "auto",
+    "inputID": "msg_25cca3a3d0016EhL5Sf5c2jgxa"
+  }
+}

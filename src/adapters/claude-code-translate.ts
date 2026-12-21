@@ -1,0 +1,250 @@
+import type { Adapter, Translation } from "../adapter.js"
+import { observationEvent } from "../events.js"
+import { buildPromptEvent, type PayloadField } from "../prompt-event.js"
+
+/** The version of Claude Code the adapter was written for - the version its fixtures were recorded from. */
+export const CLAUDE_CODE_VERSION = "2.1.340"
+
+/** The agentic IDE the adapter serves. */
+export const CLAUDE_CODE_IDE = "claude-code" as const
+
+/** Where the payload of `UserPromptSubmit` keeps the fields of a prompt. */
+const CLAUDE_CODE_PROMPT_PATHS: Partial<Record<PayloadField, string>> = {
+  promptId: "prompt_id",
+  cwd: "cwd",
+  permissionMode: "permission_mode",
+  transcriptPath: "transcript_path",
+}
+
+/**
+ * The hooks of Claude Code that are watched and written down.
+ *
+ * They never reach the tools that act on a session: an observation is an inspection of the
+ * lifecycle of the session (SRQ-AIA-008).
+ */
+const OBSERVATIONAL_HOOKS: ReadonlySet<string> = new Set([
+  "PostCompact",
+  "PostModelSwitch",
+  "PostToolUseFailure",
+  "StopFailure",
+  "SubagentStart",
+  "SubagentStop",
+])
+
+/**
+ * The marker of a landmark: the line that opens a context section.
+ *
+ * A landmark is a context section that the session keeps as a point of reference; the
+ * summary of a compaction keeps the ones that survived it.
+ */
+const LANDMARK_MARKER = "This is the start of a context section that holds"
+
+/** The pointer of a memory the session can recall: `squirrelevant recall <id>`. */
+const RECALL_POINTER = "squirrelevant recall "
+
+/**
+ * The event of a payload of Claude Code.
+ *
+ * A payload of an unknown shape names the field it did not carry, so the line that reports
+ * it says what is missing (SRQ-AIA-004).
+ */
+export function translateClaudeCodePayload(payload: unknown): Translation {
+  const root = asRecord(payload)
+  if (!root) return { ok: false, missingField: "payload" }
+
+  const hook = readString(root, "hook_event_name")
+  if (!hook) return { ok: false, missingField: "hook_event_name" }
+
+  const sessionId = readString(root, "session_id")
+  if (!sessionId) return { ok: false, missingField: "session_id" }
+
+  switch (hook) {
+    case "SessionStart": {
+      const source = readString(root, "source")
+      if (!source) return { ok: false, missingField: "source" }
+      if (source === "compact") {
+        return { ok: true, event: { kind: "compaction.after", ide: CLAUDE_CODE_IDE, sessionId } }
+      }
+      const cwd = readString(root, "cwd")
+      if (!cwd) return { ok: false, missingField: "cwd" }
+      return {
+        ok: true,
+        event: { kind: "session.start", ide: CLAUDE_CODE_IDE, sessionId, cwd, source },
+      }
+    }
+    case "UserPromptSubmit": {
+      const prompt = readString(root, "prompt")
+      if (!prompt) return { ok: false, missingField: "prompt" }
+      return {
+        ok: true,
+        event: buildPromptEvent({
+          ide: CLAUDE_CODE_IDE,
+          payload: root,
+          sessionId: { value: sessionId, field: "session_id" },
+          prompt: { value: prompt, field: "prompt" },
+          paths: CLAUDE_CODE_PROMPT_PATHS,
+          // Claude Code fires the hook only for a prompt the developer typed.
+          marks: [{ name: "hook:UserPromptSubmit", origin: "user" }],
+        }),
+      }
+    }
+    case "PreToolUse": {
+      const tool = readString(root, "tool_name")
+      if (!tool) return { ok: false, missingField: "tool_name" }
+      const input = asRecord(root.tool_input) ?? {}
+      const path = readString(input, "file_path") ?? readString(input, "notebook_path") ?? readString(input, "path")
+      const command = readString(input, "command")
+      const promptId = readString(root, "prompt_id")
+      const cwd = readString(root, "cwd")
+      return {
+        ok: true,
+        event: {
+          kind: "tool.before",
+          ide: CLAUDE_CODE_IDE,
+          sessionId,
+          tool,
+          ...(path === undefined ? {} : { path }),
+          ...(command === undefined ? {} : { command }),
+          // The arguments of the call: a tool that judges the call needs them, the query of an
+          // MCP search included (SRQ-AIA-001).
+          input,
+          ...(promptId === undefined ? {} : { promptId }),
+          ...(cwd === undefined ? {} : { cwd }),
+        },
+      }
+    }
+    case "PostToolUse": {
+      const tool = readString(root, "tool_name")
+      if (!tool) return { ok: false, missingField: "tool_name" }
+      if (!("tool_response" in root)) return { ok: false, missingField: "tool_response" }
+      const input = asRecord(root.tool_input) ?? {}
+      const path = readString(input, "file_path") ?? readString(input, "notebook_path") ?? readString(input, "path")
+      const command = readString(input, "command")
+      const promptId = readString(root, "prompt_id")
+      const cwd = readString(root, "cwd")
+      return {
+        ok: true,
+        event: {
+          kind: "tool.after",
+          ide: CLAUDE_CODE_IDE,
+          sessionId,
+          tool,
+          ...(path === undefined ? {} : { path }),
+          ...(command === undefined ? {} : { command }),
+          ...(promptId === undefined ? {} : { promptId }),
+          ...(cwd === undefined ? {} : { cwd }),
+          result: resultText(root.tool_response),
+        },
+      }
+    }
+    case "PreCompact": {
+      return { ok: true, event: { kind: "compaction.before", ide: CLAUDE_CODE_IDE, sessionId } }
+    }
+    case "SessionEnd": {
+      const reason = readString(root, "reason")
+      if (!reason) return { ok: false, missingField: "reason" }
+      return { ok: true, event: { kind: "session.end", ide: CLAUDE_CODE_IDE, sessionId, reason } }
+    }
+    default: {
+      if (OBSERVATIONAL_HOOKS.has(hook)) return translateObservation(hook, root, sessionId)
+      return {
+        ok: false,
+        missingField: "hook_event_name",
+        detail: `the hook "${hook}" is not one of the hooks the interface uses`,
+      }
+    }
+  }
+}
+
+/**
+ * The event of a hook that is only watched.
+ *
+ * The metrics carry the numbers of the hook - never the text it brings: the summary of a
+ * compaction holds the context of a session and would put it into the log (SRQ-AIA-008).
+ */
+function translateObservation(
+  hook: string,
+  root: Record<string, unknown>,
+  sessionId: string,
+): Translation {
+  return {
+    ok: true,
+    event: observationEvent(CLAUDE_CODE_IDE, sessionId, hook, metricsOf(hook, root)),
+  }
+}
+
+/** The numbers of an observed hook. */
+function metricsOf(hook: string, root: Record<string, unknown>): Record<string, string | number> {
+  switch (hook) {
+    case "PostCompact": {
+      const summary = readString(root, "compact_summary") ?? ""
+      return {
+        trigger: triggerOf(root),
+        summary_length: summary.length,
+        landmarks: countOccurrences(summary, LANDMARK_MARKER),
+        recall_pointers: countOccurrences(summary, RECALL_POINTER),
+      }
+    }
+    case "PostModelSwitch":
+      return { model: readString(root, "model") ?? "unknown" }
+    case "PostToolUseFailure":
+      return { tool: readString(root, "tool_name") ?? "unknown" }
+    case "SubagentStart":
+    case "SubagentStop":
+      return {
+        agent_type: readString(root, "agent_type") ?? "unknown",
+        agent_id: readString(root, "agent_id") ?? "unknown",
+      }
+    default:
+      return {}
+  }
+}
+
+/**
+ * Why the compaction ran.
+ *
+ * The trigger is a name of a small set; anything else is redacted, so no text of the session
+ * reaches the log.
+ */
+function triggerOf(root: Record<string, unknown>): string {
+  const trigger = readString(root, "trigger")
+  return trigger === "auto" || trigger === "manual" ? trigger : "unknown"
+}
+
+/** How often a text holds a marker. */
+function countOccurrences(text: string, marker: string): number {
+  let count = 0
+  let at = text.indexOf(marker)
+  while (at !== -1) {
+    count += 1
+    at = text.indexOf(marker, at + marker.length)
+  }
+  return count
+}
+
+/** The text of the result of a tool call, whatever shape Claude Code gives it. */
+function resultText(response: unknown): string {
+  if (typeof response === "string") return response
+  const record = asRecord(response)
+  if (!record) return ""
+  const file = asRecord(record.file)
+  if (file && typeof file.content === "string") return file.content
+  if (typeof record.stdout === "string") {
+    const stderr = typeof record.stderr === "string" ? record.stderr : ""
+    return stderr.length > 0 ? `${record.stdout}\n${stderr}` : record.stdout
+  }
+  if (typeof record.text === "string") return record.text
+  return JSON.stringify(response)
+}
+
+/** The record of a value, when the value is an object. */
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+  return value as Record<string, unknown>
+}
+
+/** The string of a field, when the field carries one. */
+export function readString(record: Record<string, unknown>, field: string): string | undefined {
+  const value = record[field]
+  return typeof value === "string" && value.length > 0 ? value : undefined
+}

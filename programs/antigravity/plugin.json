@@ -1,0 +1,13 @@
+{
+  "name": "cmoniq-ide-adapter",
+  "displayName": "Agentic IDE Adapter Interface",
+  "version": "0.1.0",
+  "description": "The agentic IDE adapter interface for Antigravity: it hands the events of the session to the tools that answer them.",
+  "author": "cmoniq",
+  "keywords": [
+    "agentic-ide",
+    "interface",
+    "hooks",
+    "antigravity"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "session_id": "01a27602-c159-7083-8e95-c53bec4bd4b3",
+  "turn_id": "01a27602-d216-7c11-8e56-301cbb148ee7",
+  "transcript_path": "/home/dev/.codex/sessions/2026/12/14/rollout-2026-12-14T20-23-41-01a27602-c159-7083-8e95-c53bec4bd4b3.jsonl",
+  "cwd": "/tmp/codex-capture",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-6-luna",
+  "permission_mode": "default",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "pwd && rg --files -g '!*node_modules*' -g '!*.lock' | head -80"
+  },
+  "tool_use_id": "exec-c837d029-34d3-4f33-9141-3eea828f8f3e"
+}

@@ -1,0 +1,10 @@
+{
+  "session_id": "3788c885-5431-44b3-b632-6abbea31cdbc",
+  "transcript_path": "/home/dev/.claude/projects/-home-simon/3788c885-5431-44b3-b632-6abbea31cdbc.jsonl",
+  "cwd": "/home/dev",
+  "scratchpad_dir": "/tmp/claude-1000/s/672682862921/scratchpad",
+  "prompt_id": "34c3cedc-f109-4544-8f3d-fea4b7862c3e",
+  "hook_event_name": "SessionStart",
+  "source": "compact",
+  "model": "claude-opus-5-5"
+}

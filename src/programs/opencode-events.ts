@@ -1,0 +1,279 @@
+/**
+ * The events of the bus of OpenCode, as the events of the interface.
+ *
+ * OpenCode publishes every event of a session to every plugin; the raw events carry the
+ * fields of OpenCode. The translator turns them into the events of the interface, so a tool
+ * sees one shape whatever the IDE, and it drops the events it does not know with the reason
+ * (SRQ-AIA-004).
+ *
+ * The knowledge of the raw events of OpenCode lives here, in the part of the interface that
+ * knows OpenCode - not in the shared adapter and not in the plugin of the harness.
+ *
+ * The raw events of the second version carry their fields in `data`; the first version carried
+ * them in `properties`.
+ */
+
+import { observationEvent, type Event } from "../events.js"
+
+/** The raw event of the bus of OpenCode. */
+export interface OpenCodeRawEvent {
+  readonly type: string
+  readonly data?: unknown
+}
+
+/** The outcome of the translation of a raw event. */
+export type OpenCodeEventTranslation =
+  | { readonly ok: true; readonly event: Event }
+  | { readonly ok: false; readonly missingField: string; readonly detail?: string }
+
+/** How the translator is set up. */
+export interface OpenCodeEventTranslatorOptions {
+  /** The directory the session works in - the field of the event of the start of a session. */
+  readonly cwd?: string
+}
+
+/** The translator of the raw events of OpenCode. */
+export interface OpenCodeEventTranslator {
+  translate(raw: OpenCodeRawEvent): OpenCodeEventTranslation
+}
+
+// The names of the tools of the calls that are running. A call that never ends (a build, a
+// download) must not let the map grow without a bound.
+const MAX_TRACKED_CALLS = 512
+
+// The types of the bus that carry an event of the interface. Every other type is an
+// observation of the lifecycle of a session.
+const BUS_TYPES = new Set([
+  "session.created",
+  "session.deleted",
+  "session.idle",
+  "session.compaction.ended",
+  "session.compaction.started",
+  "session.compaction.failed",
+  "session.model.selected",
+  "session.agent.selected",
+  "session.retry.scheduled",
+  "session.tool.input.started",
+  "session.tool.success",
+  "session.tool.failed",
+])
+
+/**
+ * The translator of the raw events of OpenCode.
+ *
+ * The translator remembers the name of the tool of every call that is running: the event
+ * that starts a call names it, the events that follow carry the id of the call alone.
+ */
+export function createOpenCodeEventTranslator(
+  options: OpenCodeEventTranslatorOptions = {},
+): OpenCodeEventTranslator {
+  const toolNames = new Map<string, string>()
+
+  return {
+    translate(raw: OpenCodeRawEvent): OpenCodeEventTranslation {
+      if (!BUS_TYPES.has(raw.type)) {
+        return { ok: false, missingField: "kind", detail: raw.type }
+      }
+      const data = asRecord(raw.data)
+      const sessionId = readString(data, "sessionID")
+      if (!sessionId) return { ok: false, missingField: "sessionId", detail: raw.type }
+
+      switch (raw.type) {
+        case "session.created":
+          return {
+            ok: true,
+            event: {
+              kind: "session.start",
+              ide: "opencode",
+              sessionId,
+              cwd: options.cwd ?? directoryOf(data),
+              source: readString(data, "source"),
+            },
+          }
+
+        case "session.deleted":
+          return {
+            ok: true,
+            event: { kind: "session.end", ide: "opencode", sessionId, reason: "deleted" },
+          }
+
+        case "session.idle":
+          return {
+            ok: true,
+            event: { kind: "session.end", ide: "opencode", sessionId, reason: "idle" },
+          }
+
+        case "session.compaction.ended":
+          return { ok: true, event: { kind: "compaction.after", ide: "opencode", sessionId } }
+
+        case "session.compaction.started":
+          return {
+            ok: true,
+            event: observationEvent("opencode", sessionId, raw.type, {
+              reason: reasonOf(data),
+            }),
+          }
+
+        case "session.compaction.failed":
+          return {
+            ok: true,
+            event: observationEvent("opencode", sessionId, raw.type, {
+              reason: reasonOf(data),
+              error_type: errorTypeOf(data),
+            }),
+          }
+
+        case "session.model.selected":
+          return {
+            ok: true,
+            event: observationEvent("opencode", sessionId, raw.type, {
+              model: modelOf(data, "model"),
+              previous_model: modelOf(data, "previous"),
+            }),
+          }
+
+        case "session.agent.selected":
+          return {
+            ok: true,
+            event: observationEvent("opencode", sessionId, raw.type, {
+              agent: readString(data, "agent") ?? "unknown",
+              previous_agent: readString(asRecord(data.previous) ?? {}, "agent") ?? "none",
+            }),
+          }
+
+        case "session.retry.scheduled":
+          return {
+            ok: true,
+            event: observationEvent("opencode", sessionId, raw.type, {
+              attempt: typeof data.attempt === "number" ? data.attempt : 0,
+              error_type: errorTypeOf(data),
+            }),
+          }
+
+        case "session.tool.input.started": {
+          const callId = readString(data, "id")
+          const tool = readString(data, "name")
+          if (!tool) return { ok: false, missingField: "tool", detail: raw.type }
+          if (callId) rememberTool(toolNames, callId, tool)
+          return {
+            ok: true,
+            event: {
+              kind: "tool.before",
+              ide: "opencode",
+              sessionId,
+              promptId: readPromptId(data),
+              tool,
+              path: readString(data, "path"),
+              command: readString(data, "command"),
+              input: readRecord(data, "arguments") ?? readRecord(data, "input"),
+              cwd: options.cwd ?? directoryOf(data),
+            },
+          }
+        }
+
+        case "session.tool.success": {
+          const callId = readString(data, "id")
+          const tool = callId ? toolNames.get(callId) : undefined
+          if (!tool) return { ok: false, missingField: "tool", detail: raw.type }
+          if (callId) toolNames.delete(callId)
+          return {
+            ok: true,
+            event: {
+              kind: "tool.after",
+              ide: "opencode",
+              sessionId,
+              promptId: readPromptId(data),
+              tool,
+              path: readString(data, "path"),
+              command: readString(data, "command"),
+              result: readString(data, "output") ?? readString(data, "result") ?? readString(data, "text") ?? "",
+            },
+          }
+        }
+
+        case "session.tool.failed": {
+          // A call that failed is observed, not dispatched: the failure of a tool call is
+          // written into the log of the lifecycle, and the tools of a session are not
+          // called for it (SRQ-AIA-008).
+          const callId = readString(data, "id")
+          const tool = callId ? toolNames.get(callId) : undefined
+          if (callId) toolNames.delete(callId)
+          return {
+            ok: true,
+            event: observationEvent("opencode", sessionId, raw.type, {
+              tool: tool ?? "unknown",
+              error_type: errorTypeOf(data),
+            }),
+          }
+        }
+
+        default: {
+          return { ok: false, missingField: "kind", detail: raw.type }
+        }
+      }
+    },
+  }
+}
+
+// rememberTool - the name of the tool of a call, with a bound on the map of the calls that
+// are running.
+function rememberTool(toolNames: Map<string, string>, callId: string, tool: string): void {
+  toolNames.set(callId, tool)
+  if (toolNames.size > MAX_TRACKED_CALLS) {
+    const oldest = toolNames.keys().next().value
+    if (oldest !== undefined) toolNames.delete(oldest)
+  }
+}
+
+// directoryOf - the directory the session works in. OpenCode V2 names it under `location`.
+function directoryOf(data: Record<string, unknown>): string {
+  const location = asRecord(data.location)
+  return readString(location ?? {}, "directory") ?? readString(data, "cwd") ?? ""
+}
+
+// reasonOf - why a compaction runs. The reason is a name of a small set, never free text.
+function reasonOf(data: Record<string, unknown>): string {
+  const reason = readString(data, "reason")
+  return reason === "auto" || reason === "manual" ? reason : "unknown"
+}
+
+// errorTypeOf - the kind of a failure, without its message: the message would put the
+// content of a session into the log.
+function errorTypeOf(data: Record<string, unknown>): string {
+  const error = asRecord(data.error)
+  return readString(error ?? {}, "type") ?? "unknown"
+}
+
+// modelOf - the model of a field, as `provider/model`.
+function modelOf(data: Record<string, unknown>, field: string): string {
+  const model = asRecord(data[field])
+  if (!model) return "none"
+  const id = readString(model, "id")
+  const provider = readString(model, "providerID")
+  if (!id) return "none"
+  return provider ? `${provider}/${id}` : id
+}
+
+// readPromptId - the turn the event belongs to, when OpenCode names it.
+function readPromptId(data: Record<string, unknown>): string | undefined {
+  return readString(data, "messageID") ?? readString(data, "promptID")
+}
+
+// asRecord - the payload of an event as a record, whatever it is.
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {}
+}
+
+// readString - a field of the payload, when it is a string.
+function readString(data: Record<string, unknown>, field: string): string | undefined {
+  const value = data[field]
+  return typeof value === "string" && value.length > 0 ? value : undefined
+}
+
+// readRecord - a field of the payload, when it is a record.
+function readRecord(data: Record<string, unknown>, field: string): Record<string, unknown> | undefined {
+  const value = data[field]
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+}

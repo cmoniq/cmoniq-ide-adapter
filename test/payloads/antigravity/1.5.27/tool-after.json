@@ -1,0 +1,25 @@
+{
+  "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/dffef27f-914b-4c1b-9e5c-ca3f87be7286",
+  "conversationId": "dffef27f-914b-4c1b-9e5c-ca3f87be7286",
+  "cwd": "/tmp/opencode/ag-record",
+  "error": "",
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "run the command 'echo recording' and tell me what it printed",
+  "modelName": "gemini-4-neon-high",
+  "result": "Command exited with code 0.\n\nCommand output:\nrecording\r\n",
+  "rootConversationId": "dffef27f-914b-4c1b-9e5c-ca3f87be7286",
+  "stepIdx": 2,
+  "toolCall": {
+    "args": {
+      "CommandLine": "echo recording",
+      "WaitMsBeforeAsync": 5000,
+      "toolSummary": "Echo recording message"
+    },
+    "id": "call_9092396637032915791",
+    "name": "run_command"
+  },
+  "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/dffef27f-914b-4c1b-9e5c-ca3f87be7286/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/tmp/opencode/ag-record"
+  ]
+}

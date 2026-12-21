@@ -1,0 +1,29 @@
+{
+  "kind": "compaction",
+  "payload": {
+    "sessionID": "ses_da335c8b4ffeyYABi21WK7NQl4",
+    "agent": "build",
+    "model": {
+      "providerID": "openrouter",
+      "id": "anthropic/claude-sonnet-5"
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "you are a helpful assistant"
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "parts": [
+          {
+            "type": "text",
+            "text": "read package.json and tell me the type field"
+          }
+        ]
+      }
+    ],
+    "options": {}
+  }
+}

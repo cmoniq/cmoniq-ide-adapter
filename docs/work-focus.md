@@ -1,0 +1,135 @@
+# The work focus — the agent names the knowledge of its work
+
+Agreed with Simon on 2026-12-14 (session `af07d819`). The requirements that carry it are in
+`06_agents_working_directory/process-review/drafts/work-focus-requirements-v2.md`; Simon approved them on 2026-12-14 and they are written to the pages of ide-adapter (SRQ-AIA-011 to SRQ-AIA-014), rattorney (SRQ-RAT-139, SRQ-RAT-175) and rizzstructions (SRQ-RIZ-003, SRQ-RIZ-064, SRQ-RIZ-074; SRQ-RIZ-042 removed).
+
+## Why
+
+rizzstructions chose the knowledge of a session by itself, and it chose badly:
+
+- The model judge (an independent call through quotapus) never ran: a strong path or repository signal
+  always decided first. The logs showed 0 model identifications in 2 days.
+- The craft domains matched on keywords. `requirements-engineering` never matched in a session full of
+  requirement work, and `testing-and-reliability` stayed on in a session that was not about testing.
+- The project handbook matched on the repository. In a repository with many projects, "repository =
+  simon-workbench" is too coarse.
+- The work text kept the oldest 4000 characters of the digest, not the newest.
+
+## The principle
+
+**The agent judges its own work, and is forced to.** The agent knows its work best; an outside judge sees a
+weak copy of it. What follows from the judgement is deterministic.
+
+**Facts are matched, meaning is judged.** Which project handbook applies is a fact of the changed paths, so
+path matching stays. What kind of work it is, is meaning, so keyword matching, repository matching and the
+model judge are removed.
+
+## Vocabulary
+
+| Term | Meaning |
+|---|---|
+| **rizzdeck** | The source of the instructions of one Cmoniq tool. |
+| **rizzplay** | The compiled, read-only bundle of one tool and one surface (`rattorney.cli.json`, `rattorney.tools-cli.json`). One rizzdeck compiles into a set of rizzplays. Kept as implemented. |
+| **rizz** | One skill or one reminder within rizzstructions, in all its forms (full, brief, nudge). New term. |
+| **ability needed for the work** | `domain:<id>` (a craft domain with all its rizzes), `rizz:<id>` (one rizz), or `skill:<id>` (one native skill of the IDE, when rizzstructions is not there). |
+| **focus** | The requests the agent works on now, and the abilities needed for the work that it named for them. A focus without requests holds for the whole session. |
+
+**Naming the domain is the default.** Single rizzes are named only when the agent sees that only a subset of a
+domain is relevant. The judgement has to be efficient.
+
+## The tool `focus_work`
+
+One tool does everything: it starts a request, switches to the next one, and judges again. Each call is a
+**complete judgement**: a judgement call is cheap, and judging again is the same act.
+
+- **Arguments:** the requests worked on now (one or several that belong together) and the abilities needed for the work.
+- **Without requests:** the focus holds for the session. Chat readings use this, and so do sessions without
+  rattorney.
+- **Validation:** an unknown ability is refused, and the refusal lists the valid abilities.
+- **The list of valid abilities:** with rizzstructions, the domains with their rizzes indented under them.
+  Without rizzstructions, the native skills of the IDE. These aren't grouped for now (13 skills on this
+  machine, none with a category).
+
+### Request by request
+
+Exactly one focus is current. The agent works request by request, and only the knowledge of the current focus
+is delivered. Simon: *"we need to tell the agent to work request-by-request and inject only the relevant skills
+for the currently worked on request!!! this can be a sophisticated process, because that is where the value of
+my system is!!!"*
+
+### When the focus must be renewed
+
+The focus is **missing** when it names no open request of the session, or, for a reading without requests,
+when the session has none at all. It is **stale** once, since the last call:
+
+- a reading recorded requests;
+- a task was claimed;
+- a changed path lay in a project handbook the focus does not cover; or
+- the number of tool calls set by the charter passed (the periodic fallback, counted in tool calls; 25 to start, tuned with tracehound).
+
+A compaction is **not** a reason: it doesn't change the work.
+
+### Enforcement
+
+- **With rattorney:** when the focus is missing or stale, the next tool call gets the request to call
+  `focus_work` attached. Every further call, except the tools of rattorney and `focus_work` itself, is
+  refused. A refusal is a **failure** and is logged as one; the normal path is the attached request.
+- **Without rattorney:** rizzstructions refuses a write while the session has no focus. That's the simple
+  form for now.
+
+## Delivery and release
+
+- rizzstructions delivers only the scopes and rizzes the focus names, plus the project handbooks the
+  changed paths select and the usage manuals the tool calls select (SRQ-RIZ-003).
+- **Release** when the focus changes, and nothing selects a scope or a rizz any more (SRQ-RIZ-049,
+  SRQ-SRT-016):
+  1. rizzstructions stops delivering it;
+  2. rizzstructions writes a **terraform** into the session that names its origin (e.g. `skill:use-rattorney`);
+  3. squirrelevant treats every earlier section of a rizzstructions kind with that origin as no longer relevant
+     and cuts it, immediately or cache-aware. A section of the same origin delivered after the terraform stays.
+
+  **Terraform vs landmark** (Simon, 2026-12-14): *"landmark mark the context, they don't give instructions"*.
+  A landmark only marks the context; a terraform instructs a change of it. This follows the existing division of
+  labour: the tool states a fact in the context, and squirrelevant owns the rule (just as a `rattorney.decision`
+  landmark finishes the area of its request under squirrelevant's area rule).
+
+  No IDE can take text out of its transcript (all three adapters refuse `withdraw`), so this is how unloading
+  works.
+- **No compaction step for now.** The summarizing call passes through squirrelevant too, so cut sections are
+  not summarized. Telling the compaction to leave them out would only matter while squirrelevant holds cuts
+  back for the cache, or when squirrelevant isn't in the path. It's added only if tracehound shows summaries
+  carrying withdrawn rizzes.
+- **No "no longer applies" message** to the agent; Simon judged it unneeded.
+- **Switching back** to an earlier request delivers its knowledge again. That context bloat is accepted in
+  favour of skill adherence, and its cost is analysed later.
+
+## Who learns of the focus
+
+| Setup | How the focus reaches rizzstructions |
+|---|---|
+| rattorney + rizzstructions | the contract snapshot that rattorney sends on every change of the contract state, which now carries the focus |
+| rizzstructions only | rizzstructions serves `focus_work` itself |
+| rattorney only | nobody needs to learn of it: the answer of `focus_work` names the native skills to load |
+
+## Where it lives
+
+The module `@cmoniq/cmoniq-ide-adapter/work-focus` holds:
+- the list of valid abilities;
+- the validation;
+- the tool (schema, description, handler);
+- the focus store, in the state directory, because hooks of some IDEs run as short-lived processes;
+- the serving rule;
+- the tool-call counter.
+
+Exactly one host serves the tool: rattorney when it is registered and enabled in the registry of Cmoniq
+tools, otherwise rizzstructions.
+
+The module does **not** hold the gates (rattorney), the delivery and release (rizzstructions), or the
+contract snapshot (rattorney).
+
+## Still to check
+
+- That the traffic of all three IDEs passes through squirrelevant.
+- The quality of the agents' judgements is measured from live sessions with tracehound, after the concept
+  has been in use for a while. There is no eval set up front. The first known case: session `af07d819`
+  needed `requirements-engineering` and never got it.

@@ -1,0 +1,16 @@
+{
+  "session_id": "01a27602-c159-7083-8e95-c53bec4bd4b3",
+  "turn_id": "01a27602-d216-7c11-8e56-301cbb148ee7",
+  "transcript_path": "/home/dev/.codex/sessions/2026/12/14/rollout-2026-12-14T20-23-41-01a27602-c159-7083-8e95-c53bec4bd4b3.jsonl",
+  "cwd": "/tmp/codex-capture",
+  "hook_event_name": "PostToolUse",
+  "model": "gpt-6-luna",
+  "permission_mode": "default",
+  "tool_name": "apply_patch",
+  "tool_input": {
+    "command": "*** Begin Patch\n*** Add File: /tmp/codex-capture/test.txt\n+This is a test file.\n*** End Patch"
+  },
+  "tool_response": "Exit code: 0\nWall time: 0.1 seconds\nOutput:\nSuccess. Updated the following files:\nA /tmp/codex-capture/test.txt\n",
+  "tool_use_id": "exec-c311ef7a-ebdf-4958-8e2d-a649f324996f",
+  "tool_target_is_remote": false
+}

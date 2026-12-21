@@ -1,0 +1,159 @@
+import type { Adapter } from "./adapter.js"
+import {
+  changedPathsOfToolCall,
+  rememberWorktreeState,
+} from "./changed-paths/changed-paths-tracker.js"
+import { dispatchEvent } from "./dispatcher.js"
+import type { Event } from "./events.js"
+import { createInterfaceLogger, type Logger } from "./logging.js"
+import type { Tool } from "./tool.js"
+
+/** What the runner needs for one hook call of an agentic IDE. */
+export interface HookRunInput {
+  /** The adapter of the agentic IDE the hook belongs to. */
+  readonly adapter: Adapter
+  /** The tools that answer the events. */
+  readonly tools: readonly Tool[]
+  /** The payload the agentic IDE sends. */
+  readonly payload: unknown
+  /** The logger of the run - the runner makes one when it is not given. */
+  readonly logger?: Logger
+}
+
+/** What the runner answers to the agentic IDE. */
+export interface HookRunResult {
+  /** The text the agentic IDE reads on stdout. */
+  readonly stdout: string
+  /** The event the payload carried - undefined when the payload has an unknown shape. */
+  readonly event?: Event
+  /** The answer of the agentic IDE - the plugin of an agentic IDE applies it to its payload. */
+  readonly answer?: unknown
+}
+
+/**
+ * Answer one hook call of an agentic IDE.
+ *
+ * A payload of an unknown shape drops the event: the line names the agentic IDE, its version
+ * and the field the payload did not carry (SRQ-AIA-004).
+ */
+export async function runHook(input: HookRunInput): Promise<HookRunResult> {
+  const logger = input.logger ?? createInterfaceLogger()
+  // The field is named "kind", not "event": cmon-logging reads a field named "event" as the
+  // name of the step, and the kind of an event is not a name of that form.
+  const call = logger.outcomeLine("hook", ["ide", "version", "kind", "actions", "uncarried"])
+
+  const translation = input.adapter.translate(input.payload)
+  if (!translation.ok) {
+    logger.warn("the payload of the agentic IDE has a shape the adapter does not know", {
+      ide: input.adapter.ide,
+      version: input.adapter.version,
+      missing_field: translation.missingField,
+      ...describePayloadShape(input.payload),
+      ...(translation.detail === undefined ? {} : { detail: translation.detail }),
+    })
+    call.set({
+      ide: input.adapter.ide,
+      version: input.adapter.version,
+      kind: "unknown",
+      actions: 0,
+      uncarried: 0,
+    })
+    call.end("dropped")
+    return { stdout: "" }
+  }
+
+  const event = translation.event
+  if (!event) {
+    // The payload is of a shape the adapter knows, but it carries no event: nothing to say.
+    call.set({
+      ide: input.adapter.ide,
+      version: input.adapter.version,
+      kind: "none",
+      actions: 0,
+      uncarried: 0,
+    })
+    call.end("no_event")
+    return { stdout: "" }
+  }
+  if (event.kind === "prompt" && event.origin === "unknown") {
+    // No mark explains the prompt: the line names the program that still sends prompts without
+    // the mark of a program, or the IDE whose mark went missing (SRQ-AIA-016).
+    logger.warn("the marks of a prompt name no origin", {
+      ide: event.ide,
+      session_id: event.sessionId,
+      marks: event.marks.length > 0 ? event.marks.join(",") : "none",
+    })
+  }
+  const eventWithPaths = withChangedPaths(event)
+  const result = await dispatchEvent(
+    eventWithPaths,
+    input.tools,
+    input.adapter,
+    { event: eventWithPaths, payload: input.payload },
+    logger,
+  )
+  call.set({
+    ide: input.adapter.ide,
+    version: input.adapter.version,
+    kind: event.kind,
+    actions: result.carried,
+    uncarried: result.uncarried.length,
+  })
+  call.end("answered")
+  return { stdout: toStdout(result.answer), event: eventWithPaths, answer: result.answer }
+}
+
+/**
+ * Hand the tools the paths the tool call created, changed or deleted in the worktree of the
+ * session.
+ *
+ * The snapshot before the call and the snapshot after the call are compared, and the
+ * difference is the work of the call. A session without a worktree of its own gets no changed
+ * path: git says what changed in a checkout, never who changed it.
+ */
+function withChangedPaths(event: Event): Event {
+  if (event.kind === "tool.before") {
+    rememberWorktreeState(event.sessionId, event.cwd)
+    return event
+  }
+  if (event.kind !== "tool.after") return event
+  const changedPaths = changedPathsOfToolCall(event.sessionId, event.cwd)
+  if (changedPaths.length === 0) return event
+  return { ...event, changedPaths }
+}
+
+/** Key names only (never values) so dropped hook shapes can be diagnosed from traces. */
+function describePayloadShape(payload: unknown): { payload_kind?: string; present_keys: string } {
+  if (payload === null) return { present_keys: "null" }
+  if (Array.isArray(payload)) return { present_keys: "array" }
+  if (typeof payload !== "object") return { present_keys: typeof payload }
+
+  const record = payload as Record<string, unknown>
+  if (typeof record.kind === "string" && isPlainObject(record.payload)) {
+    return {
+      payload_kind: record.kind,
+      present_keys: Object.keys(record.payload).sort().join(","),
+    }
+  }
+  const payloadKind =
+    typeof record.hook_event_name === "string"
+      ? record.hook_event_name
+      : typeof record.event === "string"
+        ? record.event
+        : undefined
+  return {
+    ...(payloadKind === undefined ? {} : { payload_kind: payloadKind }),
+    present_keys: Object.keys(record).sort().join(","),
+  }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+/** The text the agentic IDE reads: the answer as it is, or the answer as JSON. */
+function toStdout(answer: unknown): string {
+  if (answer === undefined || answer === null) return ""
+  if (typeof answer === "string") return answer
+  return JSON.stringify(answer)
+}

@@ -1,0 +1,12 @@
+{
+  "type": "session.tool.failed",
+  "data": {
+    "sessionID": "ses_da335c8b4ffeyYABi21WK7NQl4",
+    "assistantMessageID": "msg_25cca3a3d0016EhL5Sf5c2jgxa",
+    "id": "call_94143a80ed4bfbc083810bf5",
+    "error": {
+      "type": "ToolExecutionError",
+      "message": "the file does not exist"
+    }
+  }
+}

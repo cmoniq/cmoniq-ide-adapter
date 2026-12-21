@@ -1,0 +1,151 @@
+{
+  "kind": "tool.after",
+  "payload": {
+    "agent": "build",
+    "codemode": false,
+    "id": "call_16646619729543dcb0aad721",
+    "info": {
+      "description": "Record your structured reading of the current message (message fields + 1..n requests, or chat shortcut for non-tasks) and decisions on earlier open requests.",
+      "id": "read_request",
+      "input": {
+        "properties": {
+          "chat": {
+            "type": "string"
+          },
+          "decisions": {
+            "items": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "accepted",
+                    "superseded"
+                  ],
+                  "type": "string"
+                },
+                "request": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "request",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "facts": {
+            "description": "One string of prose that states what the message says, not a list or an object. Example: \"Simon approves Q1 to Q3 and asks for notes on the tasks.\"",
+            "type": "string"
+          },
+          "mood": {
+            "items": {
+              "properties": {
+                "sentiment": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "target",
+                "sentiment"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "requests": {
+            "description": "One entry per distinct task or deliverable \u2014 never merge two tasks with 'then' or 'and also' into a single entry.",
+            "items": {
+              "properties": {
+                "ambiguity": {
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "verdict": {
+                      "enum": [
+                        "blocking",
+                        "unimportant"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "verdict"
+                  ],
+                  "type": "object"
+                },
+                "continues": {
+                  "type": "string"
+                },
+                "expected-result": {
+                  "type": "string"
+                },
+                "higher-goal": {
+                  "type": "string"
+                },
+                "incidentId": {
+                  "description": "The incident this request belongs to.",
+                  "type": "string"
+                },
+                "requested-action": {
+                  "type": "string"
+                },
+                "requirements": {
+                  "description": "Requirement ids that govern this request, e.g. [\"SRQ-RAT-140\", \"UC-RAT-001\"]. Only the ones that really apply, never every hit of the search.",
+                  "items": {
+                    "pattern": "^(PRQ|UC|SRQ)-[A-Z]{2,3}-[0-9]{3}$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "taskId": {
+                  "description": "The task this request belongs to. null opts out of the auto-inheritance; omit it to inherit the single task this session holds.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "description": "Short explicit headline (<= 65 chars) for the TUI strip, e.g. 'Add native JSON elements to Reqcoon'",
+                  "maxLength": 65,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "self-disclosure": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "read_request",
+      "options": {
+        "codemode": false
+      }
+    },
+    "input": {
+      "chat": "read-only question: report the \"type\" field of package.json",
+      "facts": "Simon asks a read-only question: read package.json in the working directory and report the value of its \"type\" field."
+    },
+    "messageID": "msg_25cca7092001wj6CZ4MQ1hBDzi",
+    "result": {
+      "content": [
+        {
+          "text": "Informative note to all agents: This is a context landmark that situates the rattorney.message of msg:2026-12-09T21-51-40-215Z:ses_da33594cfffed8Y0j5FQ0s70mV within your context: cmon-rattorney-76f7832c8b5c. It can serve as a point of reference.\nInformative note to all agents: This is the start of a context section that holds the rattorney.reading of msg:2026-12-09T21-51-40-215Z:ses_da33594cfffed8Y0j5FQ0s70mV within your context: cmon-rattorney-2df439413033. It can serve as a point of reference.\nThe reading is on record (msg:2026-12-09T21-51-40-215Z:ses_da33594cfffed8Y0j5FQ0s70mV, state=working).\n\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 [rattorney:next-step] NEXT STEP MANUAL \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n- \"clarify_request\": if anything is blocking/ambiguous, record clarifying questions (\"questions\": [\"...\"]) and wait for Simon.\n- \"validate_request\": before answering, check the result against \"expected-result\" with \"verdict\" (\"completed\" | \"judgement-needed\") and observed \"evidence\".\n- \"list_session_requests\", \"get_request_thread\", \"list_open_requests\", \"close_requests\": inspect or bulk-conclude requests.\n\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 [/rattorney:next-step] \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\nInformative note to all agents: This is the end of the context section cmon-rattorney-2df439413033. It can serve as a point of reference.",
+          "type": "text"
+        }
+      ]
+    },
+    "sessionID": "ses_da33594cfffed8Y0j5FQ0s70mV",
+    "status": "completed",
+    "tool": "read_request"
+  }
+}

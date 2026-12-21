@@ -1,0 +1,48 @@
+{
+  "name": "@cmoniq/cmoniq-ide-adapter",
+  "version": "0.1.0",
+  "description": "the interface between cmoniq tools and agentic IDEs: one shape of events, one shape of actions, one adapter per IDE",
+  "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cmoniq/cmoniq-ide-adapter.git"
+  },
+  "homepage": "https://github.com/cmoniq/cmoniq-ide-adapter#readme",
+  "bugs": {
+    "url": "https://github.com/cmoniq/cmoniq-ide-adapter/issues"
+  },
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "bin": {
+    "ide-adapter": "./dist/src/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "files": [
+    "dist/src"
+  ],
+  "scripts": {
+    "build": "rm -rf dist/src dist/test && tsc && chmod +x dist/src/cli.js",
+    "pack:claude-code": "npm run build && node scripts/pack_plugin.mjs claude-code",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && if [ -f ../lib/run_tests.mjs ]; then node ../lib/run_tests.mjs \"dist/test/**/*.test.js\"; else node --test --test-concurrency=4 \"dist/test/**/*.test.js\"; fi",
+    "clean": "rm -rf dist",
+    "pack:antigravity": "npm run build && node scripts/pack_plugin.mjs antigravity"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@cmoniq/cmoniq-config": "^0.2.0",
+    "@cmoniq/cmoniq-logging": "^0.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}

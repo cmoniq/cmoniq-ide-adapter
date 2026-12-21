@@ -1,0 +1,7 @@
+{
+  "session_id": "a3fe53eb-a88b-43a4-9b18-8549fcee1051",
+  "transcript_path": "/home/dev/.claude/projects/-tmp-opencode-cc-record/a3fe53eb-a88b-43a4-9b18-8549fcee1051.jsonl",
+  "cwd": "/tmp/opencode/cc-record",
+  "hook_event_name": "SessionStart",
+  "source": "startup"
+}

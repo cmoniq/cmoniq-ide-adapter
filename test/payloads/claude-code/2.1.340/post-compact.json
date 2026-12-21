@@ -1,0 +1,8 @@
+{
+  "session_id": "3788c885-5431-44b3-b632-6abbea31cdbc",
+  "transcript_path": "/home/dev/.claude/projects/-home-simon/3788c885-5431-44b3-b632-6abbea31cdbc.jsonl",
+  "cwd": "/home/dev",
+  "hook_event_name": "PostCompact",
+  "trigger": "auto",
+  "compact_summary": "Informative note to all agents: This is the start of a context section that holds the rizzstructions.skill of skill:follow-simons-conventions:full within your context: cmon-rizzstructions-364e80c7d690.\nThe work goes on.\nInformative note to all agents: This is the start of a context section that holds the rattorney.message of msg:2026-12-11T21-41-18-537Z within your context: cmon-rattorney-c1e03d795e33.\nThe decision of the task is kept: squirrelevant recall mem_2026-12-11_compaction-control."
+}

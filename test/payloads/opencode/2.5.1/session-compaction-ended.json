@@ -1,0 +1,11 @@
+{
+  "type": "session.compaction.ended",
+  "data": {
+    "sessionID": "ses_da335c8b4ffeyYABi21WK7NQl4",
+    "reason": "auto",
+    "model": {
+      "providerID": "openrouter",
+      "id": "anthropic/claude-sonnet-5"
+    }
+  }
+}

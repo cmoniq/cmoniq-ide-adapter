@@ -1,0 +1,11 @@
+{
+  "session_id": "3788c885-5431-44b3-b632-6abbea31cdbc",
+  "transcript_path": "/home/dev/.claude/projects/-home-simon/3788c885-5431-44b3-b632-6abbea31cdbc.jsonl",
+  "cwd": "/home/dev",
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "read",
+  "tool_input": {
+    "file_path": "/home/dev/missing.json"
+  },
+  "error": "the file does not exist"
+}

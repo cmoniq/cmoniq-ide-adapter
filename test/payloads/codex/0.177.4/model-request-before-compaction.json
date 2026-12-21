@@ -1,0 +1,12 @@
+{
+  "kind": "foreground_compaction",
+  "request_id": "34f20f2f-eb2d-449f-9dad-3f83f71e760e",
+  "attempt_number": 1,
+  "session_id": "01a275ff-43a0-70f3-9e63-170b2dd6d804",
+  "thread_id": "01a275ff-43a0-70f3-9e63-170b2dd6d804",
+  "turn_id": "01a27600-8c0a-7050-8599-bb2d7770a0a6",
+  "cwd": "/tmp/codex-capture",
+  "transcript_path": "/home/dev/.codex/sessions/2026/12/14/rollout-2026-12-14T20-19-53-01a275ff-43a0-70f3-9e63-170b2dd6d804.jsonl",
+  "model": "gpt-6-luna",
+  "hook_event_name": "PreModelRequest"
+}

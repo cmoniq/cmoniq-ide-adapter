@@ -1,0 +1,18 @@
+{
+  "type": "session.created",
+  "data": {
+    "sessionID": "ses_da335c8b4ffeyYABi21WK7NQl4",
+    "projectID": "prj_7f3c1a9b2d",
+    "location": {
+      "directory": "/tmp/opencode/oc-record",
+      "workspaceID": "ws_01"
+    },
+    "slug": "compaction-control",
+    "title": "compaction control",
+    "agent": "build",
+    "model": {
+      "providerID": "openrouter",
+      "id": "anthropic/claude-sonnet-5"
+    }
+  }
+}

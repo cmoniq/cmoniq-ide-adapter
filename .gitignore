@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+
+# The packed runtime of the Claude Code plugin is built, not written (npm run pack:claude-code).
+programs/claude-code/runtime/
+programs/antigravity/runtime/

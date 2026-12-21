@@ -1,0 +1,11 @@
+{
+  "session_id": "a3fe53eb-a88b-43a4-9b18-8549fcee1051",
+  "transcript_path": "/home/dev/.claude/projects/-tmp-opencode-cc-record/a3fe53eb-a88b-43a4-9b18-8549fcee1051.jsonl",
+  "cwd": "/tmp/opencode/cc-record",
+  "hook_event_name": "SessionStart",
+  "source": "resume",
+  "seconds_since_last_response": 135,
+  "context_tokens": 20618,
+  "prompt_cache_likely_expired": false,
+  "estimated_cache_write_usd": 0.1649
+}

@@ -1,0 +1,236 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { deepStrictEqual, ok, strictEqual } from "node:assert"
+import { test } from "node:test"
+import type { Adapter } from "../src/adapter.js"
+import { createAntigravityAdapter } from "../src/adapters/antigravity.js"
+import { createClaudeCodeAdapter } from "../src/adapters/claude-code.js"
+import { createCodexAdapter } from "../src/adapters/codex.js"
+import { createOpenCodeAdapter } from "../src/adapters/opencode.js"
+import type { PromptEvent } from "../src/events.js"
+import { createInterfaceLogger } from "../src/logging.js"
+import { runHook } from "../src/runner.js"
+import { readAntigravityPayload, readClaudeCodePayload, readCodexPayload, readOpenCodePayload } from "./payloads.js"
+
+/**
+ * The origin, the fields and the sources of a prompt, for every agentic IDE (SRQ-AIA-016),
+ * and the same fields whatever the agentic IDE (SRQ-AIA-001).
+ */
+
+/** The archive of a run: cmon-logging writes it into the `_clog` folder it was given. */
+function readArchive(dir: string): string {
+  const clogDir = join(dir, "_clog")
+  return readdirSync(clogDir)
+    .filter((file) => file.endsWith(".log"))
+    .map((file) => readFileSync(join(clogDir, file), "utf8"))
+    .join("\n")
+}
+
+/** The prompt event of a payload, and the WARN lines its run wrote. */
+async function runPrompt(adapter: Adapter, payload: unknown): Promise<{ event: PromptEvent; warnings: string[] }> {
+  const dir = mkdtempSync(join(tmpdir(), "prompt-origin-"))
+  try {
+    const logger = createInterfaceLogger({ name: "ide-adapter", dir, console: false })
+    const result = await runHook({ adapter, tools: [], payload, logger })
+    logger.close(0)
+    ok(result.event?.kind === "prompt", `the payload gives a prompt event: ${JSON.stringify(result.event)}`)
+    // The archive keeps a line in more than one file: a line counts once.
+    const warnings = [
+      ...new Set(
+        readArchive(dir)
+          .split("\n")
+          .filter((line) => line.includes("the marks of a prompt name no origin")),
+      ),
+    ]
+    return { event: result.event as PromptEvent, warnings }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/** A transcript of Antigravity whose last entry is the given one. */
+function writeTranscript(entries: readonly Record<string, unknown>[]): { path: string; remove: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), "ag-transcript-"))
+  const path = join(dir, "transcript_full.jsonl")
+  writeFileSync(path, entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n")
+  return { path, remove: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+/** The OpenCode prompt payload with the given metadata. */
+function openCodePrompt(metadata?: Record<string, unknown>): unknown {
+  const recorded = readOpenCodePayload("prompt.json") as { kind: string; payload: Record<string, unknown> }
+  return { ...recorded, payload: { ...recorded.payload, ...(metadata ? { metadata } : {}) } }
+}
+
+test("a program-marked prompt of OpenCode has the origin program, the sender and no WARN line (SRQ-AIA-016)", async () => {
+  const { event, warnings } = await runPrompt(
+    createOpenCodeAdapter({}),
+    openCodePrompt({ origin: "program", sender: { name: "probe", sessionId: "probe-session", traceId: "probe-trace" } }),
+  )
+  strictEqual(event.origin, "program")
+  deepStrictEqual(event.marks, ["metadata.origin:program"])
+  deepStrictEqual(event.sender, { name: "probe", sessionId: "probe-session", traceId: "probe-trace" })
+  deepStrictEqual(event.sources.sender, { ide: "opencode", field: "metadata.sender" })
+  deepStrictEqual(warnings, [])
+})
+
+test("a typed prompt of OpenCode has the origin user and every field with its source (SRQ-AIA-016)", async () => {
+  const { event, warnings } = await runPrompt(createOpenCodeAdapter({}), openCodePrompt({ origin: "user" }))
+  strictEqual(event.origin, "user")
+  deepStrictEqual(event.marks, ["metadata.origin:user"])
+  strictEqual(event.promptId, "msg_25cca6b3b001QhwgeuxE9yGIsM")
+  deepStrictEqual(event.files, [])
+  deepStrictEqual(event.ideDetails, { delivery: "steer" })
+  deepStrictEqual(event.sources, {
+    sessionId: { ide: "opencode", field: "sessionID" },
+    prompt: { ide: "opencode", field: "prompt.text" },
+    promptId: { ide: "opencode", field: "messageID" },
+    files: { ide: "opencode", field: "prompt.files" },
+    metadata: { ide: "opencode", field: "metadata" },
+    "ideDetails.delivery": { ide: "opencode", field: "delivery" },
+  })
+  deepStrictEqual(warnings, [])
+})
+
+test("a prompt of a harness plugin of OpenCode has the origin program and names the plugin as sender (SRQ-AIA-016)", async () => {
+  const { event } = await runPrompt(createOpenCodeAdapter({}), openCodePrompt({ harness: "spec-mirror-freshness" }))
+  strictEqual(event.origin, "program")
+  deepStrictEqual(event.marks, ["metadata.harness"])
+  deepStrictEqual(event.sender, { name: "spec-mirror-freshness" })
+  deepStrictEqual(event.sources.sender, { ide: "opencode", field: "metadata.harness" })
+})
+
+test("a prompt of OpenCode without a mark is unknown and writes one WARN line (SRQ-AIA-016)", async () => {
+  const { event, warnings } = await runPrompt(createOpenCodeAdapter({}), openCodePrompt())
+  strictEqual(event.origin, "unknown")
+  deepStrictEqual(event.marks, [])
+  strictEqual(warnings.length, 1, `one WARN line: ${warnings.join("\n")}`)
+  ok(warnings[0]!.includes("ide=opencode"), warnings[0])
+  ok(warnings[0]!.includes("session_id=ses_da33594cfffed8Y0j5FQ0s70mV"), warnings[0])
+  ok(warnings[0]!.includes("marks="), warnings[0])
+})
+
+test("a prompt of OpenCode with both marks is unknown and writes one WARN line naming both (SRQ-AIA-016)", async () => {
+  const { event, warnings } = await runPrompt(
+    createOpenCodeAdapter({}),
+    openCodePrompt({ origin: "user", harness: "spec-mirror-freshness" }),
+  )
+  strictEqual(event.origin, "unknown")
+  strictEqual(warnings.length, 1)
+  ok(warnings[0]!.includes("metadata.origin:user") && warnings[0]!.includes("metadata.harness"), warnings[0])
+})
+
+test("a prompt of Claude Code has the origin user, every field with its source and no WARN line (SRQ-AIA-016)", async () => {
+  const payload = readClaudeCodePayload("prompt.json")
+  const { event, warnings } = await runPrompt(createClaudeCodeAdapter(), payload)
+  strictEqual(event.origin, "user")
+  deepStrictEqual(event.marks, ["hook:UserPromptSubmit"])
+  strictEqual(event.promptId, payload.prompt_id)
+  strictEqual(event.cwd, payload.cwd)
+  strictEqual(event.permissionMode, payload.permission_mode)
+  strictEqual(event.transcriptPath, payload.transcript_path)
+  deepStrictEqual(event.ideDetails, { scratchpad_dir: payload.scratchpad_dir, hook_event_name: "UserPromptSubmit" })
+  deepStrictEqual(event.sources.permissionMode, { ide: "claude-code", field: "permission_mode" })
+  deepStrictEqual(event.sources["ideDetails.scratchpad_dir"], { ide: "claude-code", field: "scratchpad_dir" })
+  deepStrictEqual(warnings, [])
+})
+
+test("a prompt of Codex has the origin user, the model and no WARN line (SRQ-AIA-016)", async () => {
+  const payload = readCodexPayload("0.178.0-alpha.5", "prompt.json")
+  const { event, warnings } = await runPrompt(createCodexAdapter({}), payload)
+  strictEqual(event.origin, "user")
+  deepStrictEqual(event.marks, ["hook:UserPromptSubmit"])
+  strictEqual(event.promptId, payload.turn_id)
+  strictEqual(event.model, payload.model)
+  deepStrictEqual(event.sources.promptId, { ide: "codex", field: "turn_id" })
+  deepStrictEqual(event.sources.model, { ide: "codex", field: "model" })
+  deepStrictEqual(warnings, [])
+})
+
+test("a typed prompt of Antigravity has the origin user and no WARN line (SRQ-AIA-016)", async (t) => {
+  const transcript = writeTranscript([{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "hi" }])
+  t.after(transcript.remove)
+  const payload: Record<string, unknown> = { ...readAntigravityPayload("prompt.json"), transcriptPath: transcript.path }
+  const { event, warnings } = await runPrompt(createAntigravityAdapter(), payload)
+  strictEqual(event.origin, "user")
+  deepStrictEqual(event.marks, ["transcript:USER_INPUT"])
+  strictEqual(event.prompt, payload.lastUserInput)
+  strictEqual(event.model, payload.modelName)
+  deepStrictEqual(event.sources.prompt, { ide: "antigravity", field: "lastUserInput" })
+  deepStrictEqual(event.sources.model, { ide: "antigravity", field: "modelName" })
+  deepStrictEqual(event.ideDetails.workspacePaths, payload.workspacePaths)
+  deepStrictEqual(warnings, [])
+})
+
+test("a wakeup of Antigravity after the flush is a program prompt with the text of the system message (SRQ-AIA-016)", async (t) => {
+  const transcript = writeTranscript([
+    { step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "do 2 now!" },
+    { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "Waiting..." },
+    { step_index: 2, source: "SYSTEM", type: "SYSTEM_MESSAGE", content: "[Message] task finished" },
+  ])
+  t.after(transcript.remove)
+  const payload: Record<string, unknown> = {
+    ...readAntigravityPayload("prompt.json"),
+    initialNumSteps: 3,
+    transcriptPath: transcript.path,
+  }
+  const { event, warnings } = await runPrompt(createAntigravityAdapter(), payload)
+  strictEqual(event.origin, "program")
+  deepStrictEqual(event.marks, ["transcript:SYSTEM_MESSAGE"])
+  strictEqual(event.prompt, "[Message] task finished")
+  deepStrictEqual(event.sources.prompt, { ide: "antigravity", field: "transcript.content" })
+  strictEqual(event.ideDetails.lastUserInput, payload.lastUserInput, "the repeated input of the developer stays a detail")
+  deepStrictEqual(warnings, [])
+})
+
+test("a wakeup of Antigravity before the flush is a program prompt that names the wakeup (SRQ-AIA-016)", async (t) => {
+  const transcript = writeTranscript([
+    { step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "do 2 now!" },
+    { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "Waiting..." },
+  ])
+  t.after(transcript.remove)
+  const payload: Record<string, unknown> = {
+    ...readAntigravityPayload("prompt.json"),
+    initialNumSteps: 3,
+    transcriptPath: transcript.path,
+  }
+  const { event } = await runPrompt(createAntigravityAdapter(), payload)
+  strictEqual(event.origin, "program")
+  deepStrictEqual(event.marks, ["transcript:PLANNER_RESPONSE"])
+  ok(event.prompt.includes("wakeup"), event.prompt)
+  deepStrictEqual(event.sources.prompt, { ide: "antigravity", field: "transcript.type" })
+})
+
+test("a prompt of Antigravity without a readable transcript is unknown and writes one WARN line (SRQ-AIA-016)", async () => {
+  const payload = { ...readAntigravityPayload("prompt.json"), transcriptPath: join(tmpdir(), "no-such-transcript.jsonl") }
+  const { event, warnings } = await runPrompt(createAntigravityAdapter(), payload)
+  strictEqual(event.origin, "unknown")
+  strictEqual(warnings.length, 1)
+  ok(warnings[0]!.includes("ide=antigravity"), warnings[0])
+})
+
+test("the prompt event has the same fields for every agentic IDE (SRQ-AIA-001)", async (t) => {
+  const transcript = writeTranscript([{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "hi" }])
+  t.after(transcript.remove)
+  const events = [
+    (await runPrompt(createClaudeCodeAdapter(), readClaudeCodePayload("prompt.json"))).event,
+    (await runPrompt(createCodexAdapter({}), readCodexPayload("0.178.0-alpha.5", "prompt.json"))).event,
+    (await runPrompt(createOpenCodeAdapter({}), openCodePrompt({ origin: "user" }))).event,
+    (
+      await runPrompt(createAntigravityAdapter(), {
+        ...readAntigravityPayload("prompt.json"),
+        transcriptPath: transcript.path,
+      })
+    ).event,
+  ]
+  for (const event of events) {
+    for (const field of ["kind", "ide", "sessionId", "prompt", "origin", "marks", "ideDetails", "sources"]) {
+      ok(field in event, `${event.ide} carries ${field}`)
+    }
+    for (const field of Object.keys(event.sources)) {
+      if (field.startsWith("ideDetails.")) ok(field.slice("ideDetails.".length) in event.ideDetails, `${event.ide}: ${field}`)
+      else ok(field in event, `${event.ide}: the source of ${field} names a field the event carries`)
+    }
+  }
+})

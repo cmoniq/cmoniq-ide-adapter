@@ -1,0 +1,12 @@
+{
+  "kind": "prompt",
+  "payload": {
+    "delivery": "steer",
+    "messageID": "msg_25cca6b3b001QhwgeuxE9yGIsM",
+    "prompt": {
+      "files": [],
+      "text": "read package.json and tell me the type field"
+    },
+    "session_id": "ses_da33594cfffed8Y0j5FQ0s70mV"
+  }
+}

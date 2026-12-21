@@ -1,0 +1,8 @@
+{
+  "session_id": "a3fe53eb-a88b-43a4-9b18-8549fcee1051",
+  "transcript_path": "/home/dev/.claude/projects/-tmp-opencode-cc-record/a3fe53eb-a88b-43a4-9b18-8549fcee1051.jsonl",
+  "cwd": "/tmp/opencode/cc-record",
+  "prompt_id": "f9e3a70f-d926-450c-b66d-ca4c2e137981",
+  "hook_event_name": "SessionEnd",
+  "reason": "other"
+}

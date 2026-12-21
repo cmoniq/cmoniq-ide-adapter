@@ -1,0 +1,14 @@
+{
+  "name": "cmoniq",
+  "description": "One shape of events and actions for every agentic IDE: registered tools answer the session through it.",
+  "owner": {
+    "name": "cmoniq"
+  },
+  "plugins": [
+    {
+      "name": "cmoniq-ide-adapter",
+      "source": "./programs/claude-code",
+      "description": "The interface for Claude Code: registered tools answer the events of the session in the shape Claude Code takes."
+    }
+  ]
+}

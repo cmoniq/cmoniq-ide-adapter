@@ -1,0 +1,14 @@
+{
+  "name": "cmoniq-ide-adapter",
+  "version": "0.1.0",
+  "description": "The agentic IDE adapter interface for Claude Code: registered tools answer the events of the session through it, in the shape Claude Code takes.",
+  "author": {
+    "name": "cmoniq"
+  },
+  "keywords": [
+    "agentic-ide",
+    "interface",
+    "hooks",
+    "claude-code"
+  ]
+}
