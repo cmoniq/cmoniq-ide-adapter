@@ -2,7 +2,7 @@ import type { Action } from "./actions.js"
 import type { Adapter, CarryContext } from "./adapter.js"
 import type { Event } from "./events.js"
 import type { Logger } from "./logging.js"
-import type { Tool } from "./tool.js"
+import { orderTools, type Tool } from "./tool.js"
 
 /** An action the agentic IDE cannot carry, with the tool that asked for it. */
 export interface UncarriedAction {
@@ -40,7 +40,7 @@ export async function dispatchEvent(
   logger: Logger,
 ): Promise<DispatchResult> {
   const asked: { tool: Tool; action: Action }[] = []
-  for (const tool of tools) {
+  for (const tool of orderTools(tools)) {
     // An observation is written down by the tools that observe; it never reaches the tools
     // that act on a session (SRQ-AIA-008).
     if (event.kind === "observation" && !tool.observational) continue

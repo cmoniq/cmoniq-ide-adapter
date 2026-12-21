@@ -38,8 +38,9 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `createCodexAdapter()` | Adapter for Codex CLI and desktop hook payloads and responses |
 | `createAntigravityAdapter()` | Adapter for Antigravity hook payloads and responses |
 | `runHook(input)` | Translate a hook payload, dispatch to tools, and format the IDE response |
-| `dispatchEvent(event, tools)` | Dispatch a normalized event to registered tools and collect actions |
-| `loadRegisteredIdeTools(options?)` | Load enabled `ideHooks` factories from `~/.config/cmoniq/cmoniq-tools.json` (fails open on broken entries) |
+| `dispatchEvent(event, tools)` | Dispatch a normalized event to tools stably sorted by ascending `Tool.order` (default `0`) and collect actions |
+| `orderTools(tools)` | Stably sort tools by ascending `Tool.order` (default `0`, lower runs first) |
+| `loadRegisteredIdeTools(options?)` | Load enabled `ideHooks` factories from `~/.config/cmoniq/cmoniq-tools.json` sorted by `Tool.order` (fails open on broken entries) |
 | `readRegisteredIdeHooks(options?)` | Read declared `ideHooks` entries from the Cmoniq tools registry |
 | `cmoniqToolsPath(env?)` | Resolve the path to `cmoniq-tools.json` (`CMONIQ_TOOLS_FILE` > `XDG_CONFIG_HOME`) |
 | `installIdePlugin(options?)` | Install the `cmoniq-ide-adapter` plugin slot into detected IDEs without mutating existing IDE settings |

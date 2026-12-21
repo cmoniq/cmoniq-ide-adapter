@@ -3,8 +3,10 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
+import { dispatchEvent } from "../src/dispatcher.js"
 import type { Logger } from "../src/logging.js"
 import { cmoniqToolsPath, loadRegisteredIdeTools, readRegisteredIdeHooks } from "../src/manifest.js"
+import { createClaudeCodeAdapter } from "../src/adapters/claude-code.js"
 
 function makeWarnCapture() {
   const warnings: string[] = []
@@ -129,4 +131,98 @@ test("pack_plugin.mjs bundles neither personal skills nor downstream tools", () 
   ok(!source.includes("simon-harness"), "pack_plugin.mjs does not reference simon-harness")
   ok(!source.includes("cmoniq-rizzstructions"), "pack_plugin.mjs does not bundle rizzstructions")
   ok(!source.includes("cmoniq-rattorney"), "pack_plugin.mjs does not bundle rattorney")
+})
+
+test("loadRegisteredIdeTools and dispatchEvent stably order tools by Tool.order (lower first, default 0)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cmoniq-manifest-order-"))
+  const modPath = join(dir, "ordered-tools.mjs")
+  writeFileSync(
+    modPath,
+    `export function createConsumer() {
+      return { id: "consumer", order: 10, handle: () => [{ kind: "say", text: "consumer" }] }
+    }
+    export function createProducerA() {
+      return { id: "producer-a", handle: () => [{ kind: "say", text: "producer-a" }] }
+    }
+    export function createProducerB() {
+      return { id: "producer-b", order: Number.NaN, handle: () => [{ kind: "say", text: "producer-b" }] }
+    }
+    export function createEarly() {
+      return { id: "early", order: -5, handle: () => [{ kind: "say", text: "early" }] }
+    }
+    `,
+  )
+
+  const manifestPath = join(dir, "cmoniq-tools.json")
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      version: 1,
+      tools: {
+        consumerFirst: {
+          ideHooks: [{ id: "consumer", entry: modPath, create: "createConsumer" }],
+        },
+        producersSecond: {
+          ideHooks: [
+            { id: "producer-a", entry: modPath, create: "createProducerA" },
+            { id: "producer-b", entry: modPath, create: "createProducerB" },
+            { id: "early", entry: modPath, create: "createEarly" },
+          ],
+        },
+      },
+    }),
+  )
+
+  const { logger } = makeWarnCapture()
+  const loaded = await loadRegisteredIdeTools({ env: { CMONIQ_TOOLS_FILE: manifestPath }, logger })
+  deepStrictEqual(
+    loaded.map((t) => t.id),
+    ["early", "producer-a", "producer-b", "consumer"],
+  )
+
+  // dispatchEvent enforces the same stable order even when tools are passed directly out of order.
+  const seen: string[] = []
+  let published = false
+  const event = {
+    kind: "prompt" as const,
+    ide: "claude-code" as const,
+    sessionId: "ses_order",
+    prompt: "hello",
+    origin: "user" as const,
+    marks: ["UserPromptSubmit"],
+    ideDetails: {},
+    sources: {},
+  }
+  await dispatchEvent(
+    event,
+    [
+      {
+        id: "consumer",
+        order: 10,
+        handle: () => {
+          seen.push(`consumer:published=${published}`)
+          return []
+        },
+      },
+      {
+        id: "producer-1",
+        handle: () => {
+          published = true
+          seen.push("producer-1")
+          return []
+        },
+      },
+      {
+        id: "producer-2",
+        handle: () => {
+          seen.push("producer-2")
+          return []
+        },
+      },
+    ],
+    createClaudeCodeAdapter(),
+    { event, payload: {} },
+    logger,
+  )
+  deepStrictEqual(seen, ["producer-1", "producer-2", "consumer:published=true"])
 })

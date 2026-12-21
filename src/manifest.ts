@@ -15,7 +15,7 @@ import {
   type CmoniqToolsRegistry,
 } from "@cmoniq/cmoniq-config"
 import type { Logger } from "./logging.js"
-import type { Tool } from "./tool.js"
+import { orderTools, type Tool } from "./tool.js"
 
 /** One IDE hook factory declared by a tool in `cmoniq-tools.json`. */
 export interface RegisteredIdeHook {
@@ -160,5 +160,5 @@ export async function loadRegisteredIdeTools(options: LoadRegisteredToolsOptions
     }
   }
 
-  return tools
+  return orderTools(tools)
 }

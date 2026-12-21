@@ -31,6 +31,15 @@ export interface Tool {
    */
   readonly observational?: boolean
   /**
+   * Dispatch priority of the tool across every event (default `0`, lower runs first).
+   *
+   * State-producing tools keep the default `0`, while instruction-consuming tools that read
+   * published session state set a positive order (for example `10`) so they run after
+   * producers regardless of key order in `cmoniq-tools.json`. Equal orders keep their
+   * original relative order.
+   */
+  readonly order?: number
+  /**
    * The interface hands the tool the host of the agentic IDE that runs it.
    *
    * A tool that the registry of the machine loads knows no IDE: the interface tells it what the
@@ -49,4 +58,23 @@ export interface Tool {
   report?(
     report: ActionReport,
   ): Promise<readonly Action[] | void> | readonly Action[] | void
+}
+
+/** Default dispatch priority when a tool omits `order` or passes a non-finite number. */
+export const DEFAULT_TOOL_ORDER = 0
+
+function effectiveToolOrder(tool: Tool): number {
+  return typeof tool.order === "number" && Number.isFinite(tool.order)
+    ? tool.order
+    : DEFAULT_TOOL_ORDER
+}
+
+/**
+ * Stably sort tools by ascending `order` (default `0`).
+ *
+ * Equal orders preserve their original array order so tools that do not declare `order`
+ * keep their exact existing execution sequence.
+ */
+export function orderTools(tools: readonly Tool[]): Tool[] {
+  return [...tools].sort((a, b) => effectiveToolOrder(a) - effectiveToolOrder(b))
 }
