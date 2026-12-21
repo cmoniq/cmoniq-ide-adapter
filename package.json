@@ -1,6 +1,6 @@
 {
   "name": "@cmoniq/cmoniq-ide-adapter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Unified hook events, actions, and settings adapter for agentic IDEs",
   "license": "FSL-1.1-ALv2",
   "repository": {
