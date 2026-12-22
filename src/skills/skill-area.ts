@@ -13,7 +13,8 @@
  */
 import { join } from "node:path"
 import type { AgenticIde } from "../events.js"
-import { homeDir, opencodeConfigDir } from "../plugin-slot/slot-layout.js"
+import { opencodeConfigDir } from "../plugin-slot/opencode-plugin.js"
+import { homeDir } from "../plugin-slot/slot-layout.js"
 
 /** The folder an IDE reads the skills of the user from. */
 export function skillAreaDir(ide: AgenticIde, env: NodeJS.ProcessEnv = process.env): string {

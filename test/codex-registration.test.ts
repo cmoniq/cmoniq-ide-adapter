@@ -88,6 +88,15 @@ test("a plugin that is switched off is not reported as registered", () => {
   assert.equal(pendingOf(env).length, 2)
 })
 
+test("a copy of an older version is not reported as registered", () => {
+  const { env } = machine()
+  installIdePlugin({ env, ides: ["codex"], registerWithIde: false })
+  writeCodexState(env, true)
+  const script = codexCachedPluginFiles("/build/index.js", env).find((file) => file.path.endsWith(".mjs"))
+  writeFileSync(script!.path, "// the older version\n")
+  assert.equal(pendingOf(env).length, 2)
+})
+
 test("a refusal of Codex and a missing Codex are reported, and the slot is written all the same", () => {
   const refusing = machine("echo 'no such marketplace' >&2; exit 3")
   const refused = installIdePlugin({ env: refusing.env, ides: ["codex"] })

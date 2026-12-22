@@ -8,37 +8,32 @@
  * NOTE: the adapter never writes `~/.codex/config.toml` itself. It asks Codex to register the
  * plugin, and Codex writes its own configuration.
  */
-import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
-import { CODEX_PLUGIN_REF, codexConfigPath, PLUGIN_NAME, pluginSlotRoot } from "./slot-layout.js"
-
-/** The longest time one command of Codex may take. */
-const CODEX_COMMAND_TIMEOUT_MS = 60_000
-
-/** How much of the answer of a failed command is passed on. */
-const FAILURE_DETAIL_LENGTH = 400
+import { join, sep } from "node:path"
+import {
+  CODEX_PLUGIN_DIR,
+  CODEX_PLUGIN_REF,
+  codexConfigPath,
+  codexPluginArea,
+  codexSlotRoot,
+  listCodexSlotFiles,
+} from "./codex-slot-files.js"
+import { PLUGIN_SLOT_VERSION } from "./slot-content.js"
+import { MARKETPLACE_NAME, PLUGIN_NAME, type SlotFile } from "./slot-layout.js"
 
 /** What the developer does once, so that Codex runs the hooks of the plugin. */
 export const CODEX_TRUST_STEP = `start codex, type /hooks and trust the hooks of ${PLUGIN_NAME}`
 
+/** What the developer is told when the hooks changed after the developer had trusted them. */
+export const CODEX_TRUST_EXPIRED =
+  "Codex hook trust in config.toml is stale - re-trust in ChatGPT app (Settings > Hooks) and Codex CLI (/hooks)"
+
 /** The commands that register the plugin in Codex, in their order. Both may be repeated. */
 export function codexRegistrationCommands(env: NodeJS.ProcessEnv = process.env): readonly (readonly string[])[] {
   return [
-    ["codex", "plugin", "marketplace", "add", pluginSlotRoot("codex", env)],
+    ["codex", "plugin", "marketplace", "add", codexSlotRoot(env)],
     ["codex", "plugin", "add", CODEX_PLUGIN_REF],
   ]
-}
-
-/** Register the plugin in Codex; the reason when Codex did not do it, else undefined. */
-export function registerCodexPlugin(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  for (const [program, ...args] of codexRegistrationCommands(env)) {
-    const run = spawnSync(program, args, { env, encoding: "utf8", timeout: CODEX_COMMAND_TIMEOUT_MS })
-    if (run.status === 0) continue
-    const cause = run.error?.message ?? `exit ${run.status ?? run.signal}`
-    const answer = `${run.stderr ?? ""}${run.stdout ?? ""}`.trim().slice(0, FAILURE_DETAIL_LENGTH)
-    return `${[program, ...args].join(" ")} failed (${cause})${answer ? `: ${answer}` : ""}`
-  }
-  return undefined
 }
 
 /** The lines of every section of the configuration of Codex whose header the check accepts. */
@@ -74,4 +69,37 @@ export function readCodexPluginTrustHashes(configPath: string, pluginRef: string
     .map((line) => /^trusted_content_hash\s*=\s*"([^"]+)"/.exec(line)?.[1])
     .filter((hash) => hash !== undefined)
   return [...new Set(hashes)].sort()
+}
+
+/** Whether Codex has the plugin switched on and runs this version of it: its copy is the slot. */
+export function isCodexPluginRegistered(modulePath: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const isCurrent = (file: SlotFile) => existsSync(file.path) && readFileSync(file.path, "utf8") === file.content
+  return isCodexPluginEnabled(env) && codexCachedPluginFiles(modulePath, env).every(isCurrent)
+}
+
+/**
+ * The cached copies of the Codex plugin files that Codex actually executes.
+ *
+ * Codex copies the plugin from the marketplace slot into
+ * `plugins/cache/<marketplace>/<plugin>/<version>/` on `codex plugin add` and runs that copy,
+ * not the marketplace source.
+ */
+export function codexCachedPluginFiles(
+  modulePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): readonly SlotFile[] {
+  const cacheRoot = join(
+    codexPluginArea(env),
+    "cache",
+    MARKETPLACE_NAME,
+    PLUGIN_NAME,
+    PLUGIN_SLOT_VERSION,
+  )
+  const pluginPrefix = `${join(codexSlotRoot(env), CODEX_PLUGIN_DIR)}${sep}`
+  return listCodexSlotFiles(modulePath, env)
+    .filter((file) => file.path.startsWith(pluginPrefix))
+    .map((file) => ({
+      path: join(cacheRoot, file.path.slice(pluginPrefix.length)),
+      content: file.content,
+    }))
 }
