@@ -2,6 +2,23 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.3.0 - 2026-12-22
+
+### Added
+
+- Stably sort registered tools by optional `Tool.order` across plugin manifests and the hook dispatcher (`orderTools`).
+
+### Fixed
+
+- Classify automated OpenCode sessions and Claude Code task notifications as `program` prompt origin.
+- Return an empty `changedPaths` list instead of failing when a session worktree directory has already been removed.
+- Stage TypeScript build output and swap compiled files into `dist/` atomically during rebuilds so running IDE hooks never encounter missing modules.
+- Replace fixed startup sleeps in packaging tests with explicit readiness handshakes.
+
+### Documentation
+
+- Document `Tool.order`, `orderTools`, and program-origin prompt markers in the README.
+
 ## 0.2.0 - 2026-12-21
 
 ### Added
