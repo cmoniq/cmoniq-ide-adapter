@@ -45,6 +45,7 @@ export { CODEX_PLUGIN_DIR, CODEX_PLUGIN_REF, codexConfigPath } from "./plugin-sl
 export * from "./plugin-slot/codex-registration.js"
 export * from "./plugin-slot/antigravity-windows-bridge.js"
 export * from "./plugin-slot/install-ide-plugin.js"
+export * from "./plugin-slot/uninstall-ide-plugin.js"
 export * from "./plugin-slot/inspect-ide-plugins.js"
 export * from "./skills/skill-area.js"
 export * from "./isolated-ide-env.js"

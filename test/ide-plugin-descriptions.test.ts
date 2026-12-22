@@ -22,6 +22,7 @@ test("every agentic IDE has a description with the same entries", () => {
 test("the code that all IDEs share names no IDE", () => {
   const shared = [
     "install-ide-plugin.js",
+    "uninstall-ide-plugin.js",
     "inspect-ide-plugins.js",
     "run-registration-commands.js",
     "slot-content.js",
