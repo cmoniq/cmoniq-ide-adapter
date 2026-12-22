@@ -8,6 +8,8 @@
  * reporting any drift); `settings status` reports pending/retired proposals and per-IDE drift;
  * `settings adopt` removes the grants of Antigravity that an approved rule already covers.
  */
+import { realpathSync } from "node:fs"
+import { pathToFileURL } from "node:url"
 import {
   approvedEntries,
   newProposals,
@@ -195,6 +197,16 @@ function adoptCommand(env: NodeJS.ProcessEnv): number {
   return 0
 }
 
-if (process.argv[1]?.endsWith("cli.js")) {
+function isDirectInvocation(): boolean {
+  const entry = process.argv[1]
+  if (typeof entry !== "string" || entry.length === 0) return false
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href
+  } catch {
+    return false
+  }
+}
+
+if (isDirectInvocation()) {
   process.exitCode = runCli(process.argv.slice(2))
 }
