@@ -1,5 +1,6 @@
 export * from "./actions.js"
 export * from "./adapter.js"
+export * from "./agent-session.js"
 export * from "./dispatcher.js"
 export * from "./event-claim.js"
 export * from "./events.js"
