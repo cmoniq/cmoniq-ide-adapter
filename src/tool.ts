@@ -32,6 +32,8 @@ export interface ToolEventContext {
 export interface Tool {
   /** The id of the tool - the name the plugin of the agentic IDE wires it under. */
   readonly id: string
+  /** Owning tool key in `cmoniq-tools.json` when loaded from the registry. */
+  readonly registryTool?: string
   /**
    * The tool takes the observational events of the agentic IDE - the hooks that are wired
    * for passive inspection only (SRQ-AIA-008). A tool that does not declare it never sees

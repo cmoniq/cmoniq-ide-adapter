@@ -8,6 +8,8 @@
  */
 
 import { claimEventOnce } from "../../event-claim.js"
+import type { AgenticIde } from "../../events.js"
+import { isRuntimeToggleEnabled } from "../../runtime-toggles.js"
 import { cleanupLandedWorktree } from "./cleanup-landed-worktree.js"
 import { declaresDiscipline } from "./discipline.js"
 import { gitRoot } from "./git.js"
@@ -26,6 +28,17 @@ const TURN_END_EVENTS = new Set([
 /** Events that signal a session was closed/discarded and an untouched worktree may be reclaimed. */
 const SESSION_CLOSED_EVENTS = new Set(["session.archived", "session.deleted"])
 
+/** Built-in tool id used when evaluating runtime toggles for session-worktree cleanup. */
+const SESSION_WORKTREE_TOOL_ID = "session-worktree"
+
+/** Optional runtime toggle context for session-worktree bus cleanup. */
+export interface SessionWorktreeOptions {
+  /** Target agentic IDE id for per-IDE toggle checks. */
+  readonly ide?: AgenticIde
+  /** Environment checked for runtime toggles. */
+  readonly env?: NodeJS.ProcessEnv
+}
+
 export interface SessionWorktreeSetup {
   /** Resolves when the strategy is registered - the discipline acts only then. */
   readonly ready: Promise<void>
@@ -39,7 +52,10 @@ export interface SessionWorktreeSetup {
  * The bus names the end of a turn and the close of a session; a worktree whose branch has
  * landed is removed then, and the session goes back to the primary checkout.
  */
-export function setupSessionWorktree(port: SessionWorktreePort): SessionWorktreeSetup {
+export function setupSessionWorktree(
+  port: SessionWorktreePort,
+  options: SessionWorktreeOptions = {},
+): SessionWorktreeSetup {
   const controller = new AbortController()
   const projectDirectory = port.canonicalDirectory
 
@@ -74,7 +90,10 @@ export function setupSessionWorktree(port: SessionWorktreePort): SessionWorktree
         const isTurnEnd = TURN_END_EVENTS.has(event.type)
         const isClosed = SESSION_CLOSED_EVENTS.has(event.type)
         if (!isTurnEnd && !isClosed) continue
-        if (!claimEventOnce("session-worktree", event)) continue
+        if (!isRuntimeToggleEnabled({ ide: options.ide, tool: SESSION_WORKTREE_TOOL_ID, env: options.env })) {
+          continue
+        }
+        if (!claimEventOnce(SESSION_WORKTREE_TOOL_ID, event)) continue
         const payload = (event.data as { sessionID?: string } | undefined) ?? {}
         const sessionId = payload.sessionID
         if (!sessionId) continue

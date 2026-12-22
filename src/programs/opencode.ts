@@ -7,6 +7,7 @@ import { claimEventOnce } from "../event-claim.js"
 import { createInterfaceLogger, type Logger } from "../logging.js"
 import { resolveIdePid } from "../resolve-ide-pid.js"
 import { runHook } from "../runner.js"
+import { isRuntimeToggleEnabled } from "../runtime-toggles.js"
 import type { Tool } from "../tool.js"
 import { createOpenCodeEventTranslator } from "./opencode-events.js"
 import { createOpenCodeToolHost } from "./opencode-host.js"
@@ -68,6 +69,8 @@ export interface OpenCodeProgramOptions {
   readonly tools: readonly Tool[]
   /** The logger of the program - the program makes one when it is not given. */
   readonly logger?: Logger
+  /** Environment checked for live runtime toggles. */
+  readonly env?: NodeJS.ProcessEnv
 }
 
 /**
@@ -106,6 +109,7 @@ export async function createOpenCodeProgram(
 ): Promise<() => void> {
   const cwd = ctx.location?.directory ?? ctx.directory
   const logger: Logger = options.logger ?? createInterfaceLogger()
+  const env = options.env ?? process.env
 
   // The adapter of the interface carries a `say` into the transcript of the session: the
   // synthetic text of OpenCode answers with a promise, the context of the program does not.
@@ -140,7 +144,10 @@ export async function createOpenCodeProgram(
   // removes the worktree of a session whose branch has landed - it creates nothing.
   const worktree =
     host.worktree?.transform && typeof host.session.move === "function" && typeof host.session.get === "function" && host.event?.subscribe
-      ? setupSessionWorktree(createOpenCodeSessionWorktreePort(host as OpenCodeSessionWorktreeContext))
+      ? setupSessionWorktree(createOpenCodeSessionWorktreePort(host as OpenCodeSessionWorktreeContext), {
+          ide: adapter.ide,
+          env,
+        })
       : undefined
   const tools = options.tools.filter(tool => tool !== lifecycle)
 
@@ -152,6 +159,7 @@ export async function createOpenCodeProgram(
       tools,
       payload: { kind, payload },
       logger,
+      env,
       ...(idePid === undefined ? {} : { idePid }),
     })
     return result.answer
@@ -200,10 +208,13 @@ export async function createOpenCodeProgram(
     ;(async () => {
       for await (const raw of stream) {
         const translation = translator?.translate({ type: raw.type, data: raw.data })
+        const lifecycleEnabled =
+          translation !== undefined &&
+          isRuntimeToggleEnabled({ ide: adapter.ide, tool: LIFECYCLE_TOOL_ID, env, logger })
         if (translation && !translation.ok) {
           // The event is not one the interface knows: it is named once, in the log of the
           // server, and the tools of the interface do not see it.
-          if (claimEventOnce(LIFECYCLE_TOOL_ID, raw)) {
+          if (lifecycleEnabled && claimEventOnce(LIFECYCLE_TOOL_ID, raw)) {
             const key = `${translation.missingField}:${translation.detail ?? ""}`
             if (!warned.has(key)) {
               warned.add(key)
@@ -217,7 +228,7 @@ export async function createOpenCodeProgram(
           }
           continue
         }
-        if (translation && claimEventOnce(LIFECYCLE_TOOL_ID, raw)) {
+        if (translation && lifecycleEnabled && claimEventOnce(LIFECYCLE_TOOL_ID, raw)) {
           // The bus is global and every location loads the plugin: the event is written
           // down once, by the first instance that sees it.
           await lifecycle!.handle(translation.event)

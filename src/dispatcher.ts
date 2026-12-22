@@ -1,7 +1,9 @@
+import { isCmoniqToolEnabledForIde } from "@cmoniq/cmoniq-config"
 import type { Action } from "./actions.js"
 import type { Adapter, CarryContext } from "./adapter.js"
 import type { Event } from "./events.js"
 import type { Logger } from "./logging.js"
+import { isRuntimeToggleEnabled, readCachedCmoniqToolsRegistry } from "./runtime-toggles.js"
 import { orderTools, type Tool, type ToolEventContext } from "./tool.js"
 
 /** An action the agentic IDE cannot carry, with the tool that asked for it. */
@@ -38,7 +40,12 @@ export async function dispatchEvent(
   adapter: Adapter,
   context: CarryContext,
   logger: Logger,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<DispatchResult> {
+  if (!isRuntimeToggleEnabled({ ide: adapter.ide, env, logger })) {
+    return { answer: undefined, carried: 0, uncarried: [] }
+  }
+  const registry = readCachedCmoniqToolsRegistry(env, logger)
   const toolContext: ToolEventContext = {
     canSay: adapter.cannotCarry({ kind: "say", text: "" }, event) === undefined,
     supportsContextMarks: adapter.supportsContextMarks !== false,
@@ -48,6 +55,8 @@ export async function dispatchEvent(
     // An observation is written down by the tools that observe; it never reaches the tools
     // that act on a session (SRQ-AIA-008).
     if (event.kind === "observation" && !tool.observational) continue
+    const toolKey = tool.registryTool ?? tool.id
+    if (!isCmoniqToolEnabledForIde(registry, { ide: adapter.ide, tool: toolKey, env })) continue
     for (const action of await tool.handle(event, toolContext)) asked.push({ tool, action })
   }
   if (asked.length === 0) return { answer: undefined, carried: 0, uncarried: [] }

@@ -40,8 +40,9 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `runHook(input)` | Translate a hook payload, dispatch to tools, and format the IDE response |
 | `dispatchEvent(event, tools)` | Dispatch a normalized event to tools stably sorted by ascending `Tool.order` (default `0`) and collect actions |
 | `orderTools(tools)` | Stably sort tools by ascending `Tool.order` (default `0`, lower runs first) |
-| `loadRegisteredIdeTools(options?)` | Load enabled `ideHooks` factories from `~/.config/cmoniq/cmoniq-tools.json` sorted by `Tool.order` (fails open on broken entries) |
-| `readRegisteredIdeHooks(options?)` | Read declared `ideHooks` entries from the Cmoniq tools registry |
+| `loadRegisteredIdeTools(options?)` | Load enabled `ideHooks` factories from `~/.config/cmoniq/cmoniq-tools.json` (skipping `enabled: false` tools and hooks), tagged with owning tool key and sorted by `Tool.order` |
+| `readRegisteredIdeHooks(options?)` | Read enabled `ideHooks` entries from the Cmoniq tools registry |
+| `isRuntimeToggleEnabled(options?)`, `readCachedCmoniqToolsRegistry(env?, logger?)` | Evaluate live mtime-cached global, per-IDE, per-tool, and `CMONIQ_DISABLED=1` runtime toggles without reloading IDEs |
 | `cmoniqToolsPath(env?)` | Resolve the path to `cmoniq-tools.json` (`CMONIQ_TOOLS_FILE` > `XDG_CONFIG_HOME`) |
 | `installIdePlugin(options?)` | Install the `cmoniq-ide-adapter` plugin slot into detected IDEs without mutating existing IDE settings |
 | `inspectIdePlugins(options?)` | Read-only check of plugin slot status across installed IDEs |
@@ -75,6 +76,10 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `inform-compaction` | Pass guidance to context compaction |
 
 An action that an IDE cannot execute is never simulated silently: the adapter notifies the requesting tool with the unsupported action name and IDE so the tool can choose a fallback.
+
+## Runtime off-switch & per-IDE toggles
+
+`runHook`, `dispatchEvent`, and OpenCode's built-in bus handlers (`lifecycle-events-logging`, `session-worktree`) evaluate `~/.config/cmoniq/cmoniq-tools.json` live via an inode/mtime cache (plus `CMONIQ_DISABLED=1` for subprocess hooks and forwarded warm-daemon calls). Toggling top-level `enabled: false`, `ides[ide].enabled: false`, `tools[tool].enabled: false`, or `tools[tool].ides[ide]: false` takes effect immediately without mutating IDE config files or restarting OpenCode. Built-in adapter tools (`lifecycle-events-logging`, `session-worktree`, `agent-settings`) mute alongside registered tools.
 
 ## CLI
 

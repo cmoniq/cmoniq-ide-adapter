@@ -79,6 +79,7 @@ export function readRegisteredIdeHooks(options: LoadRegisteredToolsOptions = {})
 
   const hooks: RegisteredIdeHook[] = []
   for (const [toolName, rawTool] of Object.entries(registry.tools)) {
+    if (rawTool.enabled === false) continue
     for (const rawHook of rawIdeHooks(rawTool)) {
       if (!isRecord(rawHook)) continue
       if (rawHook.enabled === false) continue
@@ -148,7 +149,7 @@ export async function loadRegisteredIdeTools(options: LoadRegisteredToolsOptions
     try {
       const instance = (factory as () => Tool)()
       if (instance && typeof instance.handle === "function") {
-        tools.push(instance)
+        tools.push(withRegistryTool(instance, hook.tool))
       }
     } catch (err) {
       options.logger?.warn("registered IDE tool factory threw", {
@@ -161,4 +162,18 @@ export async function loadRegisteredIdeTools(options: LoadRegisteredToolsOptions
   }
 
   return orderTools(tools)
+}
+
+/** Attach the owning `cmoniq-tools.json` key without mutating the factory-returned tool. */
+function withRegistryTool(tool: Tool, registryTool: string): Tool {
+  if (tool.registryTool === registryTool) return tool
+  return {
+    id: tool.id,
+    registryTool,
+    ...(tool.observational === undefined ? {} : { observational: tool.observational }),
+    ...(tool.order === undefined ? {} : { order: tool.order }),
+    ...(tool.attach === undefined ? {} : { attach: (host) => tool.attach!(host) }),
+    handle: (event, context) => tool.handle(event, context),
+    ...(tool.report === undefined ? {} : { report: (report) => tool.report!(report) }),
+  }
 }

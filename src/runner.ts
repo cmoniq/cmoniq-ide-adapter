@@ -7,6 +7,7 @@ import {
 import { dispatchEvent } from "./dispatcher.js"
 import type { Event } from "./events.js"
 import { createInterfaceLogger, type Logger } from "./logging.js"
+import { isRuntimeToggleEnabled } from "./runtime-toggles.js"
 import type { Tool } from "./tool.js"
 
 /** What the runner needs for one hook call of an agentic IDE. */
@@ -21,6 +22,8 @@ export interface HookRunInput {
   readonly idePid?: number
   /** The logger of the run - the runner makes one when it is not given. */
   readonly logger?: Logger
+  /** Environment checked for runtime toggles (`CMONIQ_DISABLED`, `CMONIQ_TOOLS_FILE`). */
+  readonly env?: NodeJS.ProcessEnv
 }
 
 /** What the runner answers to the agentic IDE. */
@@ -40,6 +43,10 @@ export interface HookRunResult {
  * and the field the payload did not carry (SRQ-AIA-004).
  */
 export async function runHook(input: HookRunInput): Promise<HookRunResult> {
+  const env = input.env ?? process.env
+  if (!isRuntimeToggleEnabled({ ide: input.adapter.ide, env, logger: input.logger })) {
+    return { stdout: "" }
+  }
   const translation = input.adapter.translate(input.payload)
   const sessionKey =
     currentContext().cmon_session ??
@@ -105,6 +112,7 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
       input.adapter,
       { event: enrichedEvent, payload: input.payload },
       logger,
+      env,
     )
     call.set({
       ide: input.adapter.ide,

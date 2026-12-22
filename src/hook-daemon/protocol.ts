@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { existsSync, realpathSync, statSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
+import { CMONIQ_DISABLED_ENV } from "@cmoniq/cmoniq-config"
 import { cmoniqToolsPath } from "../manifest.js"
 
 /** Wire protocol version spoken over the local Unix domain socket. */
@@ -39,6 +40,7 @@ export const FORWARDED_ENV_KEYS = [
   "XDG_STATE_HOME",
   "XDG_CACHE_HOME",
   "CMONIQ_TOOLS_FILE",
+  CMONIQ_DISABLED_ENV,
   "HOME",
   "PATH",
 ] as const

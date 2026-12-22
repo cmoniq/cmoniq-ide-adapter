@@ -10,7 +10,8 @@ Unified hook events, actions, plugin slot management, and agent settings adapter
 ## TypeScript API
 - `createOpenCodeAdapter`, `createClaudeCodeAdapter`, `createCodexAdapter`, `createAntigravityAdapter`: Construct IDE adapters.
 - `runHook`, `dispatchEvent`: Translate hook payloads, dispatch to tools, and format native IDE responses.
-- `loadRegisteredIdeTools`, `installIdePlugin`, `inspectIdePlugins`: Load `ideHooks` from `~/.config/cmoniq/cmoniq-tools.json` and manage IDE plugin slots.
+- `loadRegisteredIdeTools`, `installIdePlugin`, `inspectIdePlugins`: Load enabled `ideHooks` from `~/.config/cmoniq/cmoniq-tools.json` and manage IDE plugin slots.
+- `isRuntimeToggleEnabled`, `readCachedCmoniqToolsRegistry`: Live mtime-cached runtime off-switch (`CMONIQ_DISABLED=1`, global `enabled`, per-IDE `ides[ide].enabled`, per-tool `tools[tool].enabled` / `ides[ide]`) evaluated by `runHook`, `dispatchEvent`, and OpenCode built-in bus tools.
 
 ## CLI commands
 - `ide-adapter settings plan`: Show tool and personal permission proposals with per-IDE translations.
