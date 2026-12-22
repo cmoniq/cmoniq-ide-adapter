@@ -2,6 +2,16 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.7.1 - 2026-12-22
+
+### Fixed
+
+- Return an empty changed-paths list instead of failing when a session's tracked git worktree has already been removed or is no longer a valid worktree.
+
+### Documentation
+
+- Document `ToolEventContext` (`canSay` and `supportsContextMarks`) and per-event capability forwarding in `dispatchEvent` in `README.md` and inline API comments.
+
 ## 0.7.0 - 2026-12-22
 
 ### Added
