@@ -2,6 +2,30 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.5.0 - 2026-12-22
+
+### added
+
+- export agent session environment variable helpers (SRQ-AIA-009)
+- add warm Unix-socket hook daemon for subprocess IDE slots (SRQ-AIA-001, SRQ-AIA-002, SRQ-AIA-007, SRQ-AIA-009, SRQ-AIA-010)
+
+### changed
+
+- unify session-worktree landed mark cleanup on refs/landed (SRQ-HRN-059)
+
+### fixed
+
+- detect Antigravity on first run before plugins directory exists (SRQ-AIA-009)
+- report waited command and way out on registration timeout (SRQ-AIA-009)
+
+### quality
+
+- update SRQ-AIA-009 verification cell with registration and description tests (SRQ-AIA-009)
+
+### Documentation
+
+- document warm hook daemon exports and opt-out in README (SRQ-AIA-001, SRQ-AIA-009)
+
 ## 0.4.1 - 2026-12-22
 
 ### Fixed
