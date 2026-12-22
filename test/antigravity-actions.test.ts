@@ -1,6 +1,7 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert"
 import { test } from "node:test"
 import { createAntigravityAdapter } from "../src/adapters/antigravity.js"
+import { createClaudeCodeAdapter } from "../src/adapters/claude-code.js"
 import {
   antigravityCannotCarry,
   carryAntigravity,
@@ -8,7 +9,7 @@ import {
 import { translateAntigravityPayload } from "../src/adapters/antigravity-translate.js"
 import { runHook } from "../src/runner.js"
 import type { Tool } from "../src/tool.js"
-import { readAntigravityPayload } from "./payloads.js"
+import { readAntigravityPayload, readClaudeCodePayload } from "./payloads.js"
 
 /** The event of a recorded payload and the payload itself. */
 function contextOf(name: string) {
@@ -109,4 +110,43 @@ test("a text is carried only where Antigravity speaks (SRQ-AIA-002)", async () =
   })
   strictEqual(result.answer, undefined, "the answer of a hook that cannot speak is empty")
   strictEqual(result.stdout, "", "Antigravity reads nothing")
+})
+
+test("dispatcher passes event capabilities (canSay, supportsContextMarks) to tools", async () => {
+  const seen: Array<{ canSay: boolean; supportsContextMarks: boolean } | undefined> = []
+  const spyTool: Tool = {
+    id: "capability-spy",
+    handle: async (_event, context?: { canSay: boolean; supportsContextMarks: boolean }) => {
+      seen.push(context)
+      return []
+    },
+  }
+
+  await runHook({
+    adapter: createAntigravityAdapter(),
+    tools: [spyTool],
+    payload: readAntigravityPayload("prompt.json"),
+  })
+  await runHook({
+    adapter: createAntigravityAdapter(),
+    tools: [spyTool],
+    payload: readAntigravityPayload("tool-before.json"),
+  })
+  await runHook({
+    adapter: createAntigravityAdapter(),
+    tools: [spyTool],
+    payload: readAntigravityPayload("tool-after.json"),
+  })
+  await runHook({
+    adapter: createClaudeCodeAdapter(),
+    tools: [spyTool],
+    payload: readClaudeCodePayload("prompt.json"),
+  })
+
+  deepStrictEqual(seen, [
+    { canSay: true, supportsContextMarks: false },
+    { canSay: false, supportsContextMarks: false },
+    { canSay: false, supportsContextMarks: false },
+    { canSay: true, supportsContextMarks: true },
+  ])
 })

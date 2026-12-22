@@ -31,6 +31,12 @@ export interface Adapter {
   readonly ide: AgenticIde
   /** The version of the agentic IDE the adapter was written for. */
   readonly version: string
+  /**
+   * Whether the IDE routes through a context-section pruner (e.g. squirrelevant) or inspects
+   * landmark markers. Defaults to true when omitted; non-proxied IDEs set false to omit
+   * landmark boilerplate from injected text.
+   */
+  readonly supportsContextMarks?: boolean
   /** The event of a payload. */
   translate(payload: unknown): Translation
   /** Why the agentic IDE cannot carry the action at this event - undefined when it can. */

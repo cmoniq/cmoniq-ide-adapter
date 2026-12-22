@@ -1,3 +1,4 @@
+import { currentContext, withContext } from "@cmoniq/cmoniq-logging"
 import type { Adapter } from "./adapter.js"
 import {
   changedPathsOfToolCall,
@@ -39,74 +40,84 @@ export interface HookRunResult {
  * and the field the payload did not carry (SRQ-AIA-004).
  */
 export async function runHook(input: HookRunInput): Promise<HookRunResult> {
-  const logger = input.logger ?? createInterfaceLogger()
-  // The field is named "kind", not "event": cmon-logging reads a field named "event" as the
-  // name of the step, and the kind of an event is not a name of that form.
-  const call = logger.outcomeLine("hook", ["ide", "version", "kind", "actions", "uncarried"])
-
   const translation = input.adapter.translate(input.payload)
-  if (!translation.ok) {
-    logger.warn("the payload of the agentic IDE has a shape the adapter does not know", {
-      ide: input.adapter.ide,
-      version: input.adapter.version,
-      missing_field: translation.missingField,
-      ...describePayloadShape(input.payload),
-      ...(translation.detail === undefined ? {} : { detail: translation.detail }),
-    })
+  const sessionKey =
+    currentContext().cmon_session ??
+    (translation.ok && translation.event?.sessionId
+      ? `${translation.event.ide}:${translation.event.sessionId}`
+      : undefined)
+
+  const execute = async (): Promise<HookRunResult> => {
+    const logger = input.logger ?? createInterfaceLogger()
+    // The field is named "kind", not "event": cmon-logging reads a field named "event" as the
+    // name of the step, and the kind of an event is not a name of that form.
+    const call = logger.outcomeLine("hook", ["ide", "version", "kind", "actions", "uncarried"])
+
+    if (!translation.ok) {
+      logger.warn("the payload of the agentic IDE has a shape the adapter does not know", {
+        ide: input.adapter.ide,
+        version: input.adapter.version,
+        missing_field: translation.missingField,
+        ...describePayloadShape(input.payload),
+        ...(translation.detail === undefined ? {} : { detail: translation.detail }),
+      })
+      call.set({
+        ide: input.adapter.ide,
+        version: input.adapter.version,
+        kind: "unknown",
+        actions: 0,
+        uncarried: 0,
+      })
+      call.end("dropped")
+      return { stdout: "" }
+    }
+
+    const event = translation.event
+    if (!event) {
+      // The payload is of a shape the adapter knows, but it carries no event: nothing to say.
+      call.set({
+        ide: input.adapter.ide,
+        version: input.adapter.version,
+        kind: "none",
+        actions: 0,
+        uncarried: 0,
+      })
+      call.end("no_event")
+      return { stdout: "" }
+    }
+    if (event.kind === "prompt" && event.origin === "unknown") {
+      // No mark explains the prompt: the line names the program that still sends prompts without
+      // the mark of a program, or the IDE whose mark went missing (SRQ-AIA-016).
+      logger.warn("the marks of a prompt name no origin", {
+        ide: event.ide,
+        session_id: event.sessionId,
+        marks: event.marks.length > 0 ? event.marks.join(",") : "none",
+      })
+    }
+    const eventWithPaths = withChangedPaths(event)
+    const enrichedEvent =
+      input.idePid !== undefined && eventWithPaths.idePid === undefined
+        ? { ...eventWithPaths, idePid: input.idePid }
+        : eventWithPaths
+    const result = await dispatchEvent(
+      enrichedEvent,
+      input.tools,
+      input.adapter,
+      { event: enrichedEvent, payload: input.payload },
+      logger,
+    )
     call.set({
       ide: input.adapter.ide,
       version: input.adapter.version,
-      kind: "unknown",
-      actions: 0,
-      uncarried: 0,
+      kind: enrichedEvent.kind,
+      actions: result.carried,
+      uncarried: result.uncarried.length,
     })
-    call.end("dropped")
-    return { stdout: "" }
+    call.end("answered")
+    return { stdout: toStdout(result.answer), event: enrichedEvent, answer: result.answer }
   }
 
-  const event = translation.event
-  if (!event) {
-    // The payload is of a shape the adapter knows, but it carries no event: nothing to say.
-    call.set({
-      ide: input.adapter.ide,
-      version: input.adapter.version,
-      kind: "none",
-      actions: 0,
-      uncarried: 0,
-    })
-    call.end("no_event")
-    return { stdout: "" }
-  }
-  if (event.kind === "prompt" && event.origin === "unknown") {
-    // No mark explains the prompt: the line names the program that still sends prompts without
-    // the mark of a program, or the IDE whose mark went missing (SRQ-AIA-016).
-    logger.warn("the marks of a prompt name no origin", {
-      ide: event.ide,
-      session_id: event.sessionId,
-      marks: event.marks.length > 0 ? event.marks.join(",") : "none",
-    })
-  }
-  const eventWithPaths = withChangedPaths(event)
-  const enrichedEvent =
-    input.idePid !== undefined && eventWithPaths.idePid === undefined
-      ? { ...eventWithPaths, idePid: input.idePid }
-      : eventWithPaths
-  const result = await dispatchEvent(
-    enrichedEvent,
-    input.tools,
-    input.adapter,
-    { event: enrichedEvent, payload: input.payload },
-    logger,
-  )
-  call.set({
-    ide: input.adapter.ide,
-    version: input.adapter.version,
-    kind: enrichedEvent.kind,
-    actions: result.carried,
-    uncarried: result.uncarried.length,
-  })
-  call.end("answered")
-  return { stdout: toStdout(result.answer), event: enrichedEvent, answer: result.answer }
+  return sessionKey ? await withContext({ cmon_session: sessionKey }, execute) : await execute()
 }
 
 /**

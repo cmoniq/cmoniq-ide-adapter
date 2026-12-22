@@ -15,6 +15,14 @@ export interface ActionReport {
   readonly reason: string
 }
 
+/** Capabilities of the IDE adapter for the current dispatched event. */
+export interface ToolEventContext {
+  /** Whether the IDE can carry a `say` action on this event (false e.g. on Antigravity tool hooks). */
+  readonly canSay: boolean
+  /** Whether the IDE consumes squirrelevant context-section landmark wrappers. */
+  readonly supportsContextMarks: boolean
+}
+
 /**
  * A registered IDE tool: it answers events with the actions it wants carried out.
  *
@@ -49,7 +57,7 @@ export interface Tool {
   /**
    * The actions the tool wants for the event. No action means the tool only observes.
    */
-  handle(event: Event): Promise<readonly Action[]> | readonly Action[]
+  handle(event: Event, context?: ToolEventContext): Promise<readonly Action[]> | readonly Action[]
   /**
    * What the interface tells the tool when the agentic IDE cannot carry an action it
    * asked for. The tool may answer with the actions it wants instead - the interface

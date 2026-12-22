@@ -3,6 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
+import { currentContext } from "@cmoniq/cmoniq-logging"
+import { createAntigravityAdapter } from "../src/adapters/antigravity.js"
+import { runHook } from "../src/runner.js"
 import {
   createLifecycleEventsTool,
   lifecycleEventsLogPath,
@@ -195,4 +198,46 @@ test("the rotation of the log of the server leaves a file it may not touch", () 
   // No writer of this process holds the file in append mode, so the file is not touched.
   deepStrictEqual(rotateServerLog(logPath, 1024, 2).reason, "not-append-only")
   ok(existsSync(logPath))
+})
+
+test("runHook scopes cmon_session per IDE session so repeated hook calls share one session archive", async () => {
+  const logDir = scratchFolder()
+  const prevLogDir = process.env.CMON_LOG_DIR
+  const prevSession = process.env.cmon_session
+  const prevArchive = process.env.CLOG_ARCHIVE
+  process.env.CMON_LOG_DIR = logDir
+  delete process.env.cmon_session
+  delete process.env.CLOG_ARCHIVE
+  const seenSessions: (string | undefined)[] = []
+  try {
+    const adapter = createAntigravityAdapter()
+    const tool = {
+      id: "session-observer",
+      handle() {
+        seenSessions.push(currentContext().cmon_session)
+        return []
+      },
+    }
+    const payload = {
+      hookEventName: "PreInvocation",
+      conversationId: "conv-shared-1",
+      invocationNum: 0,
+      lastUserInput: "check logs",
+    }
+    await runHook({ adapter, tools: [tool], payload })
+    await runHook({ adapter, tools: [tool], payload })
+
+    deepStrictEqual(seenSessions, ["antigravity:conv-shared-1", "antigravity:conv-shared-1"])
+    const archives = readdirSync(logDir).filter(
+      (name) => name.endsWith(".log") && !name.endsWith("_csummary.log") && !name.endsWith("_csummary.1.log"),
+    )
+    deepStrictEqual(archives, ["session_antigravity__conv-shared-1.log"])
+  } finally {
+    if (prevLogDir === undefined) delete process.env.CMON_LOG_DIR
+    else process.env.CMON_LOG_DIR = prevLogDir
+    if (prevSession === undefined) delete process.env.cmon_session
+    else process.env.cmon_session = prevSession
+    if (prevArchive === undefined) delete process.env.CLOG_ARCHIVE
+    else process.env.CLOG_ARCHIVE = prevArchive
+  }
 })

@@ -13,6 +13,7 @@ export function createAntigravityAdapter(): Adapter {
   return {
     ide: "antigravity",
     version: ANTIGRAVITY_VERSION,
+    supportsContextMarks: false,
     translate: translateAntigravityPayload,
     cannotCarry: antigravityCannotCarry,
     carry: carryAntigravity,

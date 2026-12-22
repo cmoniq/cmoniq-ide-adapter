@@ -15,6 +15,7 @@ export function createCodexAdapter(env: NodeJS.ProcessEnv = process.env): Adapte
   return {
     ide: CODEX_IDE,
     version: CODEX_VERSION,
+    supportsContextMarks: false,
     translate(payload) {
       contextReceipt(payload, env)
       return translateCodexPayload(payload)
