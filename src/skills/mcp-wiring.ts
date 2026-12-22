@@ -29,8 +29,9 @@ function mcpConfigPath(ide: "antigravity" | "claude-code", env: NodeJS.ProcessEn
  */
 function codexServerWired(server: string, env: NodeJS.ProcessEnv): boolean {
   let config: string
+  const codexHome = env.CODEX_HOME ?? join(homeDir(env), ".codex")
   try {
-    config = readFileSync(join(homeDir(env), ".codex", "config.toml"), "utf8")
+    config = readFileSync(join(codexHome, "config.toml"), "utf8")
   } catch {
     return false
   }

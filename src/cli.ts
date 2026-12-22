@@ -30,16 +30,17 @@ import {
 import { claudeCodeDrift, claudeCodeFile, claudeCodeRule, mergeClaudeCodeFile } from "./settings/claude-code.js"
 import { codexDrift, codexFiles, codexPrefixRule, mergeCodexFiles } from "./settings/codex.js"
 import { openCodeDrift, openCodeFile, openCodePermission } from "./settings/opencode.js"
+import { runMcpCli } from "./mcp/cli-mcp.js"
+import { runToolsCli } from "./tools-cli.js"
 
 /** The usage of the command line. */
-const USAGE = `Usage: ide-adapter settings <command> [options]
+const USAGE = `Usage: ide-adapter <settings|mcp|tools> <command> [options]
        ide-adapter --version | -V
 
-Commands:
-  plan       Show the proposals of the tools and of the personal file, with per-IDE translations
-  approve    Write the lock of the approved entries and merge it into the IDE files
-  status     Report pending proposals and drift between the lock and the IDE files
-  adopt      Remove the grants of Antigravity that an approved rule already covers
+Groups:
+  settings   plan | approve | status | adopt   Manage IDE agent permissions
+  mcp        plan | wire | unwire | status     Manage opt-in Cmoniq MCP server wiring
+  tools      status | enable | disable         Toggle Cmoniq tools globally or per IDE
 `
 
 const SETTINGS_SUBCOMMANDS = new Set(["plan", "approve", "status", "adopt"])
@@ -69,6 +70,12 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
   if (isVersionFlag(command)) {
     process.stdout.write(`${packageVersion()}\n`)
     return 0
+  }
+  if (command === "mcp") {
+    return runMcpCli(argv.slice(1), env)
+  }
+  if (command === "tools") {
+    return runToolsCli(argv.slice(1), env)
   }
   if (command !== "settings") {
     process.stderr.write(USAGE)

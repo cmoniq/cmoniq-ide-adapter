@@ -83,16 +83,27 @@ An action that an IDE cannot execute is never simulated silently: the adapter no
 
 ## CLI
 
-`ide-adapter` ships a settings CLI that manages approved permission rules from `~/.config/cmoniq/cmoniq-tools.json` and `~/.config/cmoniq/agent-settings.json` across Antigravity, Claude Code, Codex, and OpenCode:
+`ide-adapter` ships three CLI groups reading from `~/.config/cmoniq/cmoniq-tools.json` across Antigravity, Claude Code, Codex, and OpenCode:
 
 ```bash
+# Agent permissions
 ide-adapter settings plan     # show tool and personal proposals with per-IDE translations
 ide-adapter settings approve  # write the approved lock and merge it into Antigravity, Claude Code, and Codex
 ide-adapter settings status   # report pending proposals and per-IDE drift
 ide-adapter settings adopt    # remove Antigravity grants already covered by an approved rule
+
+# Opt-in MCP server wiring (from tool mcpServer declarations)
+ide-adapter mcp plan          # show declared Cmoniq MCP servers and per-IDE drift (read-only)
+ide-adapter mcp wire          # merge owned Cmoniq MCP servers into Claude Code, Antigravity, and Codex
+ide-adapter mcp unwire        # remove owned Cmoniq MCP servers without touching user-configured servers
+ide-adapter mcp status        # report wired/unwired state and drift across IDEs
+
+# Registry runtime toggles (eliminates hand-editing cmoniq-tools.json)
+ide-adapter tools status                              # show global, per-IDE, and per-tool enablement
+ide-adapter tools enable|disable [--ide <id>] [<tool>] # update toggles atomically at any scope
 ```
 
-OpenCode's `opencode.json` is never mutated by `approve`; `status` reports drift against its `shell` rules so repository-managed configs stay untouched.
+OpenCode's `opencode.json` is never mutated by `settings approve` or `mcp wire`; both report drift so git-managed configs stay untouched.
 
 <!-- generated: public-kit.readme-footer -->
 ## Documentation
