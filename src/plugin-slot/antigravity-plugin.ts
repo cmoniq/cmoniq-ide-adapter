@@ -9,6 +9,14 @@ import { homeDir, PLUGIN_NAME, type SlotFile } from "./slot-layout.js"
 const pluginArea = (env: NodeJS.ProcessEnv): string => join(homeDir(env), ".gemini", "config", "plugins")
 const slotRoot = (env: NodeJS.ProcessEnv): string => join(pluginArea(env), PLUGIN_NAME)
 
+/** Folders Antigravity creates on first run before any plugin is installed. */
+const ANTIGRAVITY_HOME_SUBDIRS = ["antigravity-cli", "antigravity", "antigravity-ide"] as const
+
+const evidencePaths = (env: NodeJS.ProcessEnv): readonly string[] => [
+  pluginArea(env),
+  ...ANTIGRAVITY_HOME_SUBDIRS.map((sub) => join(homeDir(env), ".gemini", sub)),
+]
+
 /** The manifest of the plugin, in the root of the folder of Antigravity. */
 function antigravityManifest(): SlotFile {
   const content = `${JSON.stringify(
@@ -57,7 +65,7 @@ function antigravityHooks(): SlotFile {
 export const ANTIGRAVITY_PLUGIN: IdePluginDescription = {
   pluginArea,
   slotRoot,
-  listEvidencePaths: (env) => [pluginArea(env)],
+  listEvidencePaths: evidencePaths,
   listSlotFiles: (modulePath, env) => {
     const script = hookScript(pathToFileURL(modulePath).href, "createAntigravityAdapter")
     return [

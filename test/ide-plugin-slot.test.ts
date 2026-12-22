@@ -194,6 +194,22 @@ test("a machine that Claude Code ran on is detected before any plugin was writte
   }
 })
 
+test("a machine that Antigravity ran on is detected before any plugin was written", () => {
+  for (const dir of ["antigravity-cli", "antigravity", "antigravity-ide"]) {
+    const fix = fixture()
+    try {
+      mkdirSync(join(fix.home, ".gemini", "config"), { recursive: true })
+      assert.deepEqual(detectInstalledIdes(fix.env), [], "an empty .gemini/config does not prove Antigravity")
+      mkdirSync(join(fix.home, ".gemini", dir), { recursive: true })
+      assert.deepEqual(detectInstalledIdes(fix.env), ["antigravity"])
+      const installed = installIdePlugin({ env: fix.env })
+      assert.equal(installed.slots.some((slot) => slot.ide === "antigravity" && slot.installed), true)
+    } finally {
+      fix.cleanup()
+    }
+  }
+})
+
 test("the slot of Codex is a local marketplace that lists the plugin of the interface", () => {
   const fix = fixture()
   try {
