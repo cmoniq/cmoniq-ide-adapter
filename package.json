@@ -38,7 +38,7 @@
     "pack:antigravity": "npm run build && node scripts/pack_plugin.mjs antigravity"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "dependencies": {
     "@cmoniq/cmoniq-config": "^0.2.0",

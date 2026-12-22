@@ -10,7 +10,7 @@ One hook interface across OpenCode, Claude Code, Codex, and Antigravity — unsu
 npm install @cmoniq/cmoniq-ide-adapter
 ```
 
-Requires Node.js >= 20.
+Requires Node.js >= 22.
 
 ## Usage
 
