@@ -172,10 +172,11 @@ function spawnWarmDaemon(socketPath) {
     const modulePath = fileURLToPath(INTERFACE)
     const daemonScript = fileURLToPath(new URL("./hook-daemon/cli-daemon.js", INTERFACE))
     if (!existsSync(modulePath) || !existsSync(daemonScript)) return
+    // Run the detached daemon in tmpdir() so it never pins a session worktree's cwd open.
     const child = spawn(
       process.execPath,
       [daemonScript, "--socket", socketPath, "--module", modulePath, "--adapter", ADAPTER_FACTORY],
-      { detached: true, stdio: "ignore", env: process.env },
+      { cwd: tmpdir(), detached: true, stdio: "ignore", env: process.env },
     )
     child.unref()
   } catch {

@@ -316,6 +316,7 @@ test("claudeCodeCachedPluginFiles maps cached installPath from installed_plugins
     installIdePlugin({ env: fix.env, ides: ["claude-code"], modulePath: "/fake/dist/src/index.js" })
     const cachedHook = readFileSync(join(cacheRoot, "bin", "agentic-ide-hook.mjs"), "utf8")
     assert.match(cachedHook, /file:\/\/\/fake\/dist\/src\/index\.js/)
+    assert.match(cachedHook, /cwd:\s*tmpdir\(\)/, "warm hook daemon must spawn outside session worktrees")
   } finally {
     fix.cleanup()
   }
