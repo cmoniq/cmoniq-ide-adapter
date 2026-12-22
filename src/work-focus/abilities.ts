@@ -5,7 +5,7 @@
  * rizz (a skill or a reminder), the develop scope of a project handbook or the use scope of a
  * project handbook. The id of an ability names its kind, so that a reader knows what it holds
  * without knowing the registry: `domain:general-development`, `skill:implement-features`,
- * `target:pgxperts`, `use:pgxperts`.
+ * `target:my-app`, `use:my-app`.
  */
 
 /** The kinds of ability a focus can name. */
