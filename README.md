@@ -1,6 +1,26 @@
-# @cmoniq/cmoniq-ide-adapter
+<!-- generated: public-kit.readme-header -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/lockup-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/lockup-light.svg" />
+    <img src="./assets/lockup-light.svg" alt="ide-adapter by Cmoniq — Unified hook events, actions, and settings adapter for agentic IDEs" width="760" height="110" />
+  </picture>
+</p>
 
-One hook interface across OpenCode, Claude Code, Codex, and Antigravity — unsupported actions are never faked.
+<p align="center"><strong>One hook interface across OpenCode, Claude Code, Codex, and Antigravity — unsupported actions are never faked.</strong></p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/@cmoniq/cmoniq-ide-adapter"><img src="https://img.shields.io/npm/v/%40cmoniq%2Fcmoniq-ide-adapter?style=flat-square&amp;color=0EB39C&amp;label=npm" alt="npm version" /></a>
+  &nbsp;
+  <a href="https://github.com/cmoniq/cmoniq-ide-adapter/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/cmoniq/cmoniq-ide-adapter/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI status" /></a>
+</p>
+
+<p align="center">
+  <a href="llms.txt"><strong><code>llms.txt</code> (For Agents)</strong></a>
+</p>
+<!-- /generated -->
+
+---
 
 `ide-adapter` translates IDE-specific hook payloads into one canonical event model and maps tool actions back into each IDE's native protocol. Tools see one event shape and one action shape regardless of which agentic IDE runs them.
 
