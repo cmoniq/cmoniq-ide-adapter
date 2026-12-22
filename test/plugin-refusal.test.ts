@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert"
 import { spawnSync } from "node:child_process"
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
@@ -91,7 +91,7 @@ test("the hook of every IDE names the reason on stderr and lets the session go o
     const run = spawnSync(process.execPath, [script], {
       encoding: "utf8",
       input: "{}",
-      env: { ...process.env, CMONIQ_TOOLS_FILE: join(root, "cmoniq-tools.json"), XDG_STATE_HOME: stateHome },
+      env: { ...process.env, PATH: root, CMONIQ_TOOLS_FILE: join(root, "cmoniq-tools.json"), XDG_STATE_HOME: stateHome },
     })
 
     assert.equal(run.status, 0, `the hook of ${entry.ide} does not fail open`)
@@ -109,4 +109,43 @@ test("the hook of every IDE names the reason on stderr and lets the session go o
       `hook-errors.log for ${entry.ide} carries the failure detail`,
     )
   }
+})
+
+/** Runs the hook of Claude Code from a folder without a build, as a marketplace delivers it. */
+function runMarketplaceHook(payload: object, prepare?: (bin: string, registry: string) => void) {
+  const { root, script } = stage(ENTRYPOINTS[1])
+  const registry = join(root, "cmoniq-tools.json")
+  // The commands of the developer's machine stay out: the PATH holds one folder of the test.
+  const bin = join(root, "bin")
+  mkdirSync(bin)
+  prepare?.(bin, registry)
+  return spawnSync(process.execPath, [script], {
+    encoding: "utf8",
+    input: JSON.stringify(payload),
+    env: { ...process.env, PATH: bin, HOME: root, CMONIQ_TOOLS_FILE: registry, XDG_STATE_HOME: join(root, "state") },
+  })
+}
+
+test("a plugin of a marketplace without any tool tells the developer at the start of the session", () => {
+  const start = runMarketplaceHook({ hook_event_name: "SessionStart", session_id: "s1" })
+  assert.equal(start.status, 0)
+  assert.match(JSON.parse(start.stdout).systemMessage, /does nothing yet.*rizzstructions init --yes/)
+
+  const later = runMarketplaceHook({ hook_event_name: "PreToolUse", session_id: "s1" })
+  assert.equal(later.stdout, "", "the notice belongs to the start of the session, not to every tool call")
+})
+
+test("a plugin of a marketplace runs on the interface that npm installed beside an installed command", () => {
+  const run = runMarketplaceHook({ hook_event_name: "UserPromptSubmit", session_id: "s1", prompt: "hi", cwd: tmpdir() }, (bin, registry) => {
+    const tool = join(dirname(bin), "lib", "node_modules", "@cmoniq", "a-tool")
+    mkdirSync(join(tool, "node_modules", "@cmoniq"), { recursive: true })
+    symlinkSync(fileURLToPath(new URL("../..", import.meta.url)), join(tool, "node_modules", "@cmoniq", "cmoniq-ide-adapter"))
+    writeFileSync(join(tool, "cli.js"), "")
+    symlinkSync(join(tool, "cli.js"), join(bin, "rizzstructions"))
+    const entry = join(tool, "tool.mjs")
+    writeFileSync(entry, 'export const createTool = () => ({ id: "a", handle: () => [{ kind: "say", text: "the tool spoke" }] })\n')
+    writeFileSync(registry, JSON.stringify({ version: 1, tools: { a: { ideHooks: [{ id: "a", entry, create: "createTool" }] } } }))
+  })
+  assert.equal(run.status, 0)
+  assert.match(run.stdout, /the tool spoke/, run.stderr)
 })

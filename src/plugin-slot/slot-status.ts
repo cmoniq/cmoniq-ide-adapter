@@ -8,9 +8,18 @@ import { existsSync, readFileSync } from "node:fs"
 import { join, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { AgenticIde } from "../events.js"
+import {
+  CODEX_TRUST_STEP,
+  codexRegistrationCommands,
+  isCodexPluginEnabled,
+  readCodexPluginTrustHashes,
+} from "./codex-registration.js"
 import { idePluginSlot, PLUGIN_SLOT_VERSION } from "./slot-content.js"
 import {
+  claudeCodeRecordsDir,
   CODEX_PLUGIN_DIR,
+  CODEX_PLUGIN_REF,
+  codexConfigPath,
   detectInstalledIdes,
   MARKETPLACE_NAME,
   PLUGIN_NAME,
@@ -34,6 +43,12 @@ export interface IdePluginSlotStatus {
   readonly modulePresent: boolean
   /** The files of the slot and whether each of them is there. */
   readonly files: readonly { readonly path: string; readonly present: boolean }[]
+  /**
+   * What is left to do before the IDE runs the plugin; empty when nothing is.
+   *
+   * The files alone are enough for every IDE but Codex.
+   */
+  readonly pending: readonly string[]
 }
 
 /**
@@ -62,7 +77,17 @@ export function idePluginSlotStatus(
     module: modulePath,
     modulePresent: existsSync(modulePath),
     files,
+    pending: ide === "codex" ? pendingCodexSteps(modulePath, env) : [],
   }
+}
+
+/** The steps that are left before Codex runs the plugin: its registration, then its trust. */
+function pendingCodexSteps(modulePath: string, env: NodeJS.ProcessEnv): string[] {
+  const cached = codexCachedPluginFiles(modulePath, env).every((file) => existsSync(file.path))
+  const registration =
+    cached && isCodexPluginEnabled(env) ? [] : codexRegistrationCommands(env).map((command) => command.join(" "))
+  const trusted = (readCodexPluginTrustHashes(codexConfigPath(env), CODEX_PLUGIN_REF) ?? []).length > 0
+  return trusted ? registration : [...registration, CODEX_TRUST_STEP]
 }
 
 /**
@@ -100,7 +125,7 @@ export function codexCachedPluginFiles(
  * `plugins/installed_plugins.json`, and executes that cached copy instead of the slot folder.
  */
 function claudeCodeCacheRoots(env: NodeJS.ProcessEnv): readonly string[] {
-  const area = pluginAreaDir("claude-code", env)
+  const area = claudeCodeRecordsDir(env)
   const roots = new Set<string>()
   const registryPath = join(area, "installed_plugins.json")
   const pluginKey = `${PLUGIN_NAME}@${MARKETPLACE_NAME}`

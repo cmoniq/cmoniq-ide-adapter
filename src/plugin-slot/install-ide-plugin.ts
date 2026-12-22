@@ -4,11 +4,14 @@
  * The installer writes the files of the slot and nothing else: the settings of the IDE
  * (`opencode.json`, `~/.claude/settings.json`) are never touched, so an install of a tool adds a
  * plugin to the IDE and changes no behaviour of the IDE that the developer did not ask for.
+ *
+ * Codex loads a plugin only after its own commands registered it, so the installer runs them.
  */
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import type { AgenticIde } from "../events.js"
 import { antigravityWindowsBridgeFiles } from "./antigravity-windows-bridge.js"
+import { registerCodexPlugin } from "./codex-registration.js"
 import { idePluginSlot } from "./slot-content.js"
 import {
   claudeCodeCachedPluginFiles,
@@ -26,6 +29,8 @@ export interface InstallIdePluginOptions {
   readonly ides?: readonly AgenticIde[]
   /** The build of the interface the slot names; the build of this package when it is not given. */
   readonly modulePath?: string
+  /** Whether the installer runs the commands of Codex; `false` for a caller that runs them itself. */
+  readonly registerWithIde?: boolean
 }
 
 /** What the installer did. */
@@ -34,6 +39,8 @@ export interface InstallIdePluginResult {
   readonly slots: readonly IdePluginSlotStatus[]
   /** The files it wrote. */
   readonly written: readonly string[]
+  /** Why an IDE did not register the plugin; empty when every IDE did. */
+  readonly failures: readonly string[]
 }
 
 /**
@@ -47,6 +54,7 @@ export function installIdePlugin(options: InstallIdePluginOptions = {}): Install
   const modulePath = resolveInterfaceModulePath(options.modulePath)
   const written: string[] = []
   const slots: IdePluginSlotStatus[] = []
+  const failures: string[] = []
 
   for (const ide of slotIdes(options.ides, env)) {
     const slot = idePluginSlot(ide, modulePath, env)
@@ -64,8 +72,12 @@ export function installIdePlugin(options: InstallIdePluginOptions = {}): Install
       if (file.path.endsWith(".mjs")) chmodSync(file.path, 0o755)
       written.push(file.path)
     }
+    if (ide === "codex" && options.registerWithIde !== false) {
+      const failure = registerCodexPlugin(env)
+      if (failure) failures.push(failure)
+    }
     slots.push(idePluginSlotStatus(ide, modulePath, env))
   }
 
-  return { slots, written }
+  return { slots, written, failures }
 }

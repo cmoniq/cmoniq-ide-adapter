@@ -10,6 +10,7 @@ import {
   CODEX_PLUGIN_REF,
   codexCachedPluginFiles,
   codexConfigPath,
+  detectInstalledIdes,
   inspectIdePlugins,
   installIdePlugin,
   pluginSlotRoot,
@@ -98,6 +99,8 @@ test("the slot of Claude Code holds the manifest, the hooks and the script of th
     installIdePlugin({ env: fix.env, ides: ["claude-code"] })
 
     const root = pluginSlotRoot("claude-code", fix.env)
+    // Claude Code loads a plugin folder from here; it never scans `~/.claude/plugins/<name>`.
+    assert.equal(root, join(fix.home, ".claude", "skills", "cmoniq-ide-adapter"))
     const manifest = JSON.parse(readFileSync(join(root, ".claude-plugin", "plugin.json"), "utf8"))
     assert.equal(manifest.name, "cmoniq-ide-adapter")
 
@@ -174,6 +177,18 @@ test("the inspector names the IDEs that are on the machine when none is named", 
       detected.slots.map((slot) => slot.ide),
       ["opencode"],
     )
+  } finally {
+    fix.cleanup()
+  }
+})
+
+test("a machine that Claude Code ran on is detected before any plugin was written", () => {
+  const fix = fixture()
+  try {
+    mkdirSync(join(fix.home, ".claude", "skills"), { recursive: true })
+    assert.deepEqual(detectInstalledIdes(fix.env), [], "a folder of skills alone does not prove the IDE")
+    mkdirSync(join(fix.home, ".claude", "plugins"), { recursive: true })
+    assert.deepEqual(detectInstalledIdes(fix.env), ["claude-code"])
   } finally {
     fix.cleanup()
   }
