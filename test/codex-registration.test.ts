@@ -12,6 +12,7 @@ import {
   inspectIdePlugins,
   installIdePlugin,
   pluginSlotRoot,
+  runRegistrationCommands,
 } from "../src/index.js"
 
 /**
@@ -106,6 +107,17 @@ test("a refusal of Codex and a missing Codex are reported, and the slot is writt
   const missing = installIdePlugin({ env: machine().env, ides: ["codex"] })
   assert.match(missing.failures[0], /ENOENT/)
   assert.equal(missing.slots[0].installed, true)
+})
+
+test("a registration command that hangs reports what it waited for and how to continue", () => {
+  const failure = runRegistrationCommands(
+    [[process.execPath, "-e", "setTimeout(() => {}, 5000)"]],
+    process.env,
+    { timeoutMs: 100 },
+  )
+  assert.ok(failure, "a hanging registration command must return a failure message")
+  assert.match(failure, /timed out after 0\.1 s waiting for .* to finish registration/)
+  assert.match(failure, /run `.*` yourself to see what it waits for, then re-run init\/update/)
 })
 
 test("no other IDE has a step left once its files are written", () => {
