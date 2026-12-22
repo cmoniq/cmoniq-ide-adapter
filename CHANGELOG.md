@@ -2,6 +2,21 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.6.0 - 2026-12-22
+
+### Added
+
+- Export live mtime-cached runtime toggle helpers (`isRuntimeToggleEnabled`, `readCachedCmoniqToolsRegistry`, `clearRuntimeToggleCache`, and `RuntimeToggleOptions`) backed by `@cmoniq/cmoniq-config` (`CMONIQ_DISABLED=1` and `cmoniq-tools.json`), failing open on malformed manifests so IDE sessions never break.
+- Enforce global, per-IDE, and per-tool runtime toggles across subprocess hook runners, warm hook-daemon requests, OpenCode plugin dispatch, and built-in `session-worktree` hooks without modifying IDE settings files.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-config` `^0.3.0`.
+- Include `toolName` metadata when registering manifest hooks so per-tool runtime toggles apply uniformly across all hook sources.
+
+### Documentation
+
+- Document runtime off-switch and per-IDE hook toggles in `README.md` and `llms.txt`.
 ## 0.5.0 - 2026-12-22
 
 ### added
