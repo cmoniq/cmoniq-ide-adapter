@@ -2,6 +2,25 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.7.2 - 2026-12-22
+
+### Added
+
+- Add project brand artwork (`icon.svg`, light/dark lockups, and social preview card) and updated `README.md` header with npm and CI badges.
+
+### Changed
+
+- Include tool-call arguments on post-tool events across all supported IDEs and populate the session working directory on OpenCode tool-call events.
+- Update `@cmoniq/cmoniq-logging` dependency range to `^0.6.0`.
+
+### Fixed
+
+- Start the detached warm hook daemon with `os.tmpdir()` as its working directory so it never keeps a removed session worktree directory open.
+
+### Documentation
+
+- Document tool-call event argument and working-directory fields in `README.md` and align session-worktree terminology in `docs/session-interface.md`.
+
 ## 0.7.1 - 2026-12-22
 
 ### Fixed
