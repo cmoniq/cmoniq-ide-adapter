@@ -2,6 +2,20 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.4.0 - 2026-12-22
+
+### Added
+
+- Pass per-event host capabilities (`canSay` and `supportsContextMarks`) to registered hook tools across OpenCode, Claude Code, Codex, and Antigravity.
+
+### Changed
+
+- Align declared `engines.node` requirement to `>=22.0.0` (matching `@cmoniq/cmoniq-logging`) and normalize package `bin` path.
+
+### Fixed
+
+- Scope `cmon_session` per IDE session inside `runHook` so concurrent IDE sessions keep isolated log correlation IDs.
+
 ## 0.3.0 - 2026-12-22
 
 ### Added
