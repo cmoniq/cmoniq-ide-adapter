@@ -201,6 +201,8 @@ test("CLI prints usage and exits 0 on --help without side effects, and refuses u
   try {
     const env = { HOME: home, XDG_CONFIG_HOME: join(home, ".config") }
     assert.equal(runCli(["--help"], env), 0)
+    assert.equal(runCli(["--version"], env), 0)
+    assert.equal(runCli(["-V"], env), 0)
     assert.equal(runCli(["settings", "--help"], env), 0)
     assert.equal(runCli(["settings", "approve", "--help"], env), 0)
     assert.equal(runCli(["settings", "bogus", "--help"], env), 1)

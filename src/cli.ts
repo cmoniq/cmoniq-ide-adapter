@@ -8,8 +8,9 @@
  * reporting any drift); `settings status` reports pending/retired proposals and per-IDE drift;
  * `settings adopt` removes the grants of Antigravity that an approved rule already covers.
  */
-import { realpathSync } from "node:fs"
-import { pathToFileURL } from "node:url"
+import { readFileSync, realpathSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   approvedEntries,
   newProposals,
@@ -32,6 +33,7 @@ import { openCodeDrift, openCodeFile, openCodePermission } from "./settings/open
 
 /** The usage of the command line. */
 const USAGE = `Usage: ide-adapter settings <command> [options]
+       ide-adapter --version | -V
 
 Commands:
   plan       Show the proposals of the tools and of the personal file, with per-IDE translations
@@ -46,11 +48,26 @@ function isHelpFlag(arg: string | undefined): boolean {
   return arg === "--help" || arg === "-h"
 }
 
-/** Run the command line; prints usage and exits 0 on --help, exits 1 on unknown commands. */
+function isVersionFlag(arg: string | undefined): boolean {
+  return arg === "--version" || arg === "-V"
+}
+
+/** Package version read from package.json (one source per fact). */
+function packageVersion(): string {
+  const manifestPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../package.json")
+  const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as { version?: unknown }
+  return typeof parsed.version === "string" && parsed.version.trim() !== "" ? parsed.version.trim() : "0.0.0"
+}
+
+/** Run the command line; prints usage/version and exits 0 on --help/--version, exits 1 on unknown commands. */
 export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): number {
   const [command, subcommand, ...rest] = argv
   if (isHelpFlag(command)) {
     process.stdout.write(USAGE)
+    return 0
+  }
+  if (isVersionFlag(command)) {
+    process.stdout.write(`${packageVersion()}\n`)
     return 0
   }
   if (command !== "settings") {
