@@ -2,7 +2,7 @@
   "name": "@cmoniq/cmoniq-ide-adapter",
   "version": "0.6.0",
   "description": "Unified hook events, actions, and settings adapter for agentic IDEs",
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cmoniq/cmoniq-ide-adapter.git"
