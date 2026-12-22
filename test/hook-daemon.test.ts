@@ -72,6 +72,11 @@ function makeFixture(toolBody: string, options: { batchTaskId?: string } = {}): 
 }
 
 test("warm hook daemon preserves PreToolUse, PostToolUse, SessionStart env, lifecycle log, and D6 heartbeat", async () => {
+  // The heartbeat of the interactive work is written outside a batch task only, so the variable
+  // of the batch task must not reach the daemon: the suite runs inside a batch task as well,
+  // and the heartbeat the test asks for would never be written there.
+  const batchTaskId = process.env.TASKYBARA_TASK_ID
+  delete process.env.TASKYBARA_TASK_ID
   const fix = makeFixture(`
 export function createSampleTool() {
   let seen = 0
@@ -172,6 +177,8 @@ export function createSampleTool() {
   } finally {
     await daemon.stop()
     fix.cleanup()
+    if (batchTaskId === undefined) delete process.env.TASKYBARA_TASK_ID
+    else process.env.TASKYBARA_TASK_ID = batchTaskId
   }
 })
 

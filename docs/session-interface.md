@@ -38,7 +38,7 @@ one tool. The old names are still read until no tool uses them.
 
 ## How the session reaches a command: the ability of each IDE
 
-This uses the same pattern as the discipline of the worktree (`src/tools/session-worktree/port.ts`): the rule is
+This uses the same pattern as the session-worktree tool (`src/tools/session-worktree/port.ts`): the rule is
 the same in every IDE, the IDEs differ in what they can do, and each IDE offers what it can.
 
 | IDE | Hand-off |

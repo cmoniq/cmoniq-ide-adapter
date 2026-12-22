@@ -64,6 +64,8 @@ test("the payload of a tool call after it answered gives the tool event with its
     sessionId: payload.conversationId,
     tool: toolCall.name,
     command: args.CommandLine,
+    // The arguments of the call travel with the event after it (SRQ-AIA-001).
+    input: args,
     result: payload.result,
     cwd: payload.cwd,
   })
@@ -104,6 +106,8 @@ test("an MCP call through call_mcp_tool after it answered gives the tool event w
     ide: "antigravity",
     sessionId: payload.conversationId,
     tool: "mcp__reqcoon__reqcoon_search",
+    // The arguments of the call travel with the event after it (SRQ-AIA-001).
+    input: { project: "taskybara", query: "batch" },
     result: "3 matches",
     cwd: payload.cwd,
   })

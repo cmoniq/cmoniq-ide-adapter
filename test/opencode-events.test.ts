@@ -1,4 +1,4 @@
-import { ok, strictEqual } from "node:assert"
+import { deepStrictEqual, ok, strictEqual } from "node:assert"
 import { test } from "node:test"
 import { createOpenCodeAdapter } from "../src/adapters/opencode.js"
 import { readOpenCodePayload } from "./payloads.js"
@@ -49,6 +49,32 @@ test("a tool call after it ran carries the text of its result (SRQ-AIA-001)", ()
   strictEqual(event.sessionId, body.sessionID)
   strictEqual(event.tool, (body.info as Record<string, unknown>).name)
   ok(event.result.length > 0, "the result carries its text")
+})
+
+test("a tool call carries the arguments of the call before and after it ran (SRQ-AIA-001)", () => {
+  // The tool that answers the result of a call knows the call it belongs to: the arguments
+  // travel with the event after the call as they travel with the event before it.
+  const before = eventOf("request.json")
+  const after = eventOf("request-after.json")
+
+  strictEqual(before.kind, "tool.before")
+  strictEqual(after.kind, "tool.after")
+  deepStrictEqual(before.input, (bodyOf("request.json").input as Record<string, unknown>))
+  deepStrictEqual(after.input, (bodyOf("request-after.json").input as Record<string, unknown>))
+})
+
+test("the events of a tool call carry the working directory of the session (SRQ-AIA-001)", () => {
+  // The payload of the hook of a tool call names no working directory, so the event takes the
+  // one the adapter knows - the directory the session works in.
+  const withCwd = createOpenCodeAdapter({}, { cwd: "/tmp/opencode/oc-record" })
+
+  const before = withCwd.translate(readOpenCodePayload("request.json"))
+  const after = withCwd.translate(readOpenCodePayload("request-after.json"))
+
+  ok(before.ok && before.event?.kind === "tool.before")
+  ok(after.ok && after.event?.kind === "tool.after")
+  strictEqual(before.event.cwd, "/tmp/opencode/oc-record")
+  strictEqual(after.event.cwd, "/tmp/opencode/oc-record")
 })
 
 test("the adapter names the agentic IDE and its version", () => {

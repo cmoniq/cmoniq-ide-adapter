@@ -75,9 +75,9 @@ export function translateOpenCodePayload(
     case "prompt":
       return translatePrompt(body)
     case "tool.before":
-      return translateTool(body, false)
+      return translateTool(body, false, bus.cwd)
     case "tool.after":
-      return translateTool(body, true)
+      return translateTool(body, true, bus.cwd)
     case "compaction":
       return translateCompaction(body)
     default:
@@ -122,8 +122,13 @@ function translatePrompt(body: Record<string, unknown>): Translation {
   }
 }
 
-/** A tool call of OpenCode: before it runs, and after it ran. */
-function translateTool(body: Record<string, unknown>, after: boolean): Translation {
+/**
+ * A tool call of OpenCode: before it runs, and after it ran.
+ *
+ * The payload of the hook of a tool call names no working directory, so the event takes the
+ * one the adapter knows - the directory the session works in (SRQ-AIA-001).
+ */
+function translateTool(body: Record<string, unknown>, after: boolean, cwd?: string): Translation {
   const sessionId = readString(body, "sessionID")
   if (!sessionId) return { ok: false, missingField: "sessionID" }
   const info = asRecord(body.info) ?? {}
@@ -132,6 +137,7 @@ function translateTool(body: Record<string, unknown>, after: boolean): Translati
   const input = asRecord(body.input) ?? {}
   const path = readString(input, "path") ?? readString(input, "filePath")
   const command = readString(input, "command")
+  const where = cwd === undefined ? {} : { cwd }
   if (!after) {
     const event: Event = {
       kind: "tool.before",
@@ -142,6 +148,7 @@ function translateTool(body: Record<string, unknown>, after: boolean): Translati
       path,
       command,
       input,
+      ...where,
     }
     return { ok: true, event }
   }
@@ -154,7 +161,11 @@ function translateTool(body: Record<string, unknown>, after: boolean): Translati
     tool,
     path,
     command,
+    // The arguments of the call: the tool that answers the result of a call knows the call
+    // it belongs to (SRQ-AIA-001).
+    input,
     result: resultText(body.result),
+    ...where,
   }
   return { ok: true, event }
 }

@@ -152,6 +152,9 @@ export function translateClaudeCodePayload(payload: unknown): Translation {
           tool,
           ...(path === undefined ? {} : { path }),
           ...(command === undefined ? {} : { command }),
+          // The arguments of the call: the tool that answers the result of a call knows the
+          // call it belongs to (SRQ-AIA-001).
+          input,
           ...(promptId === undefined ? {} : { promptId }),
           ...(cwd === undefined ? {} : { cwd }),
           result: resultText(root.tool_response),

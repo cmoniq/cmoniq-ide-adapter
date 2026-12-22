@@ -30,7 +30,7 @@ agent ide adapters"*. On compaction: *"I specifically want to inform the compact
 ## Scope
 
 **In this version:** the agentic IDEs OpenCode, Claude Code, Codex and Antigravity; the tools
-rizzstructions, rattorney, session-worktree and lifecycle-events-logging.
+rizzstructions, rattorney, the session-worktree tool and lifecycle-events-logging.
 
 **Not a goal:** tools outside simon-workbench, and finding tools at runtime. Simon:
 
@@ -39,16 +39,17 @@ rizzstructions, rattorney, session-worktree and lifecycle-events-logging.
 simon-workbench shall use ide-adapter only for the implementations of simon-workbench, and simon-workbench
 shall not discover ide-adapter dynamically.
 
-**Not in scope:** the native tools of a tool (they reach every agentic IDE through MCP and
-`02_configs/mcp/servers.json`), the commit gate (git hooks), the model gateway (squirrelevant).
+**Not in scope:** MCP-native tools; MCP-native tools reach every agentic IDE through MCP and
+`02_configs/mcp/servers.json`. The commit gate (git hooks) and the model gateway (squirrelevant) stay
+out of scope as well.
 
 ## Success evidence
 
-- The read-budget countdown rides on the result of the read in OpenCode and Claude Code.
-- ide-adapter carries the `ask` and `refuse` actions of a tool natively in OpenCode, Claude Code and
-  Antigravity. Codex carries the `refuse` action and rejects the action `ask` - the run of a hook that
-  answers `ask` fails in Codex - so the question of the developer reaches only OpenCode, Claude Code and
-  Antigravity.
+- The read-budget countdown rides on the result of the read in OpenCode, Claude Code and Codex.
+- WHEN a tool returns an `ask` or a `refuse` action, ide-adapter shall carry out the action in the
+  native form of the agentic IDE of the session. Codex carries the `refuse` action and rejects the
+  action `ask` - the run of a hook that answers `ask` fails in Codex - so the question of the
+  developer reaches only OpenCode, Claude Code and Antigravity.
 - After an upgrade of an agentic IDE that changes a payload, the change shows up as a WARN line, not as a tool
   that quietly stops working.
 

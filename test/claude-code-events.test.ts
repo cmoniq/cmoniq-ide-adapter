@@ -47,7 +47,7 @@ const ALLOWED: Readonly<Record<Event["kind"], readonly string[]>> = {
   "session.start": [...REQUIRED["session.start"]],
   prompt: [...REQUIRED.prompt, "promptId", "cwd", "permissionMode", "transcriptPath"],
   "tool.before": [...REQUIRED["tool.before"], "path", "command", "input", "promptId", "cwd"],
-  "tool.after": [...REQUIRED["tool.after"], "path", "command", "promptId", "cwd"],
+  "tool.after": [...REQUIRED["tool.after"], "path", "command", "input", "promptId", "cwd"],
   "compaction.before": [...REQUIRED["compaction.before"]],
   "compaction.after": [...REQUIRED["compaction.after"]],
   "session.end": [...REQUIRED["session.end"]],
@@ -111,6 +111,19 @@ test("a tool call carries the arguments of the call, an MCP call included (SRQ-A
   })
   ok(translation.ok && translation.event?.kind === "tool.before")
   strictEqual(translation.event.tool, "mcp__reqcoon__reqcoon_search")
+  deepStrictEqual(translation.event.input, arguments_)
+})
+
+test("the event after the call carries the arguments of the call (SRQ-AIA-001)", () => {
+  // The tool that answers the result of a call knows the call it belongs to: the arguments
+  // travel with the event after the call as they travel with the event before it.
+  const arguments_ = { project: "rattorney", query: "batch task" }
+  const translation = translateClaudeCodePayload({
+    ...readClaudeCodePayload("tool-after-bash.json"),
+    tool_name: "mcp__reqcoon__reqcoon_search",
+    tool_input: arguments_,
+  })
+  ok(translation.ok && translation.event?.kind === "tool.after")
   deepStrictEqual(translation.event.input, arguments_)
 })
 

@@ -251,7 +251,18 @@ function translateToolCall(
   const result = readString(record, "result") ?? ""
   return {
     ok: true,
-    event: { kind: "tool.after", ide: "antigravity", sessionId, tool, ...where, result, ...(cwd ? { cwd } : {}) },
+    event: {
+      kind: "tool.after",
+      ide: "antigravity",
+      sessionId,
+      tool,
+      ...where,
+      // The arguments of the call: the tool that answers the result of a call knows the call
+      // it belongs to (SRQ-AIA-001).
+      input: args,
+      result,
+      ...(cwd ? { cwd } : {}),
+    },
   }
 }
 

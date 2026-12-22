@@ -34,6 +34,8 @@ export interface OpenCodeEventTranslatorOptions {
 
 /** The translator of the raw events of OpenCode. */
 export interface OpenCodeEventTranslator {
+  /** The directory the session works in - the adapter knows it, the payload of a tool call does not. */
+  readonly cwd?: string
   translate(raw: OpenCodeRawEvent): OpenCodeEventTranslation
 }
 
@@ -59,17 +61,30 @@ const BUS_TYPES = new Set([
 ])
 
 /**
+ * A call of a tool that is running: the name of its tool and the arguments it was made with.
+ *
+ * The bus names them when the call starts; the events that follow carry the id of the call
+ * alone, so the translator remembers them until the call ends.
+ */
+interface RunningCall {
+  readonly tool: string
+  readonly input?: Record<string, unknown>
+}
+
+/**
  * The translator of the raw events of OpenCode.
  *
- * The translator remembers the name of the tool of every call that is running: the event
- * that starts a call names it, the events that follow carry the id of the call alone.
+ * The translator remembers the name of the tool and the arguments of every call that is
+ * running: the event that starts a call names them, the events that follow carry the id of the
+ * call alone.
  */
 export function createOpenCodeEventTranslator(
   options: OpenCodeEventTranslatorOptions = {},
 ): OpenCodeEventTranslator {
-  const toolNames = new Map<string, string>()
+  const calls = new Map<string, RunningCall>()
 
   return {
+    cwd: options.cwd,
     translate(raw: OpenCodeRawEvent): OpenCodeEventTranslation {
       if (!BUS_TYPES.has(raw.type)) {
         return { ok: false, missingField: "kind", detail: raw.type }
@@ -154,7 +169,8 @@ export function createOpenCodeEventTranslator(
           const callId = readString(data, "id")
           const tool = readString(data, "name")
           if (!tool) return { ok: false, missingField: "tool", detail: raw.type }
-          if (callId) rememberTool(toolNames, callId, tool)
+          const input = readRecord(data, "arguments") ?? readRecord(data, "input")
+          if (callId) rememberCall(calls, callId, tool, input)
           return {
             ok: true,
             event: {
@@ -165,7 +181,7 @@ export function createOpenCodeEventTranslator(
               tool,
               path: readString(data, "path"),
               command: readString(data, "command"),
-              input: readRecord(data, "arguments") ?? readRecord(data, "input"),
+              input,
               cwd: options.cwd ?? directoryOf(data),
             },
           }
@@ -173,9 +189,13 @@ export function createOpenCodeEventTranslator(
 
         case "session.tool.success": {
           const callId = readString(data, "id")
-          const tool = callId ? toolNames.get(callId) : undefined
+          const call = callId ? calls.get(callId) : undefined
+          const tool = call?.tool
           if (!tool) return { ok: false, missingField: "tool", detail: raw.type }
-          if (callId) toolNames.delete(callId)
+          // The bus names the arguments of a call when the call starts, so the event after the
+          // call takes them from there (SRQ-AIA-001).
+          const input = call?.input
+          if (callId) calls.delete(callId)
           return {
             ok: true,
             event: {
@@ -186,6 +206,7 @@ export function createOpenCodeEventTranslator(
               tool,
               path: readString(data, "path"),
               command: readString(data, "command"),
+              ...(input ? { input } : {}),
               result: readString(data, "output") ?? readString(data, "result") ?? readString(data, "text") ?? "",
             },
           }
@@ -196,8 +217,8 @@ export function createOpenCodeEventTranslator(
           // written into the log of the lifecycle, and the tools of a session are not
           // called for it (SRQ-AIA-008).
           const callId = readString(data, "id")
-          const tool = callId ? toolNames.get(callId) : undefined
-          if (callId) toolNames.delete(callId)
+          const tool = callId ? calls.get(callId)?.tool : undefined
+          if (callId) calls.delete(callId)
           return {
             ok: true,
             event: observationEvent("opencode", sessionId, raw.type, {
@@ -215,13 +236,18 @@ export function createOpenCodeEventTranslator(
   }
 }
 
-// rememberTool - the name of the tool of a call, with a bound on the map of the calls that
-// are running.
-function rememberTool(toolNames: Map<string, string>, callId: string, tool: string): void {
-  toolNames.set(callId, tool)
-  if (toolNames.size > MAX_TRACKED_CALLS) {
-    const oldest = toolNames.keys().next().value
-    if (oldest !== undefined) toolNames.delete(oldest)
+// rememberCall - the name of the tool of a call and the arguments it was made with, with a
+// bound on the map of the calls that are running.
+function rememberCall(
+  calls: Map<string, RunningCall>,
+  callId: string,
+  tool: string,
+  input?: Record<string, unknown>,
+): void {
+  calls.set(callId, { tool, ...(input ? { input } : {}) })
+  if (calls.size > MAX_TRACKED_CALLS) {
+    const oldest = calls.keys().next().value
+    if (oldest !== undefined) calls.delete(oldest)
   }
 }
 

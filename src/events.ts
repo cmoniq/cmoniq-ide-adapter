@@ -121,6 +121,11 @@ export interface ToolAfterEvent extends EventBase {
   readonly path?: string
   /** The command the tool ran, when it ran one. */
   readonly command?: string
+  /**
+   * The arguments of the call, as the IDE names them - they travel with the event before
+   * the call and with the event after it (SRQ-AIA-001).
+   */
+  readonly input?: Record<string, unknown>
   /** The text of the result of the tool call. */
   readonly result: string
   /** The directory the session works in, when the IDE names it. */

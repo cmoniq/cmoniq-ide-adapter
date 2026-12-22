@@ -80,8 +80,8 @@ if (result.stdout) process.stdout.write(result.stdout)
 | :--- | :--- |
 | `session.start` | An agent session starts |
 | `prompt` | A prompt reaches the session (carries `origin`: `user`, `program`, or `unknown`; classifies Antigravity wakeups, Codex app-generated suggestions, Claude Code `<task-notification>` envelopes, and headless `ses_taskybara-*` OpenCode batch sessions as `program`) |
-| `tool.before` | The agent is about to invoke a tool |
-| `tool.after` | A tool call completed (carries worktree-attributed `changedPaths` when available) |
+| `tool.before` | The agent is about to invoke a tool (carries the tool name, the path, the command, the arguments of the call, and the working directory of the session) |
+| `tool.after` | A tool call completed (carries the same fields as `tool.before` plus the result text, and worktree-attributed `changedPaths` when available) |
 | `compaction.before` | The IDE is about to compact context |
 | `compaction.after` | The IDE finished compacting context |
 | `session.end` | The agent session ends |

@@ -133,6 +133,9 @@ export function translateCodexPayload(payload: unknown): Translation {
           sessionId,
           tool,
           ...callFields(tool, root),
+          // The arguments of the call: the tool that answers the result of a call knows the
+          // call it belongs to (SRQ-AIA-001).
+          ...argumentsOf(tool, root),
           ...turnFields,
           result: resultText(root.tool_response),
         },
@@ -180,8 +183,10 @@ function callFields(tool: string, root: Record<string, unknown>): { path?: strin
 /**
  * The arguments of a tool call, the query of an MCP search included (SRQ-AIA-001).
  *
- * The patch of `apply_patch` is no argument a tool may read: it is named `command`, and a tool
- * reads an argument of that name as a command. Its path is the field the patch hands on.
+ * The arguments travel with the event before the call and with the event after it, so a tool
+ * that answers the result of a call knows the call it belongs to. The patch of `apply_patch`
+ * is no argument a tool may read: it is named `command`, and a tool reads an argument of that
+ * name as a command. Its path is the field the patch hands on.
  */
 function argumentsOf(tool: string, root: Record<string, unknown>): { input?: Record<string, unknown> } {
   if (tool === "apply_patch") return {}
