@@ -29,7 +29,7 @@ interface DaemonFixture {
   readonly cleanup: () => void
 }
 
-function makeFixture(toolBody: string): DaemonFixture {
+function makeFixture(toolBody: string, options: { batchTaskId?: string } = {}): DaemonFixture {
   const root = mkdtempSync(join(tmpdir(), "ide-hd-"))
   const home = join(root, "home")
   const workspace = join(root, "ws")
@@ -57,6 +57,10 @@ function makeFixture(toolBody: string): DaemonFixture {
     CMONIQ_TOOLS_FILE: toolsFile,
     CMONIQ_HOOK_DAEMON_IDLE_MS: "1500",
   }
+  // The heartbeat of the D6 protocol belongs to a session a person watches, so the batch task
+  // of the machine must not decide what the daemon writes: the test states it.
+  delete env.TASKYBARA_TASK_ID
+  if (options.batchTaskId !== undefined) env.TASKYBARA_TASK_ID = options.batchTaskId
   return {
     root,
     workspace,
@@ -165,6 +169,39 @@ export function createSampleTool() {
     const elapsedMs = performance.now() - t0
     assert.equal(fastRes.status, "answered")
     assert.ok(elapsedMs < 100, `expected warm socket round-trip < 100ms, got ${elapsedMs.toFixed(1)}ms`)
+  } finally {
+    await daemon.stop()
+    fix.cleanup()
+  }
+})
+
+test("warm hook daemon writes no D6 heartbeat while a batch task runs", async () => {
+  const fix = makeFixture(`export const createSampleTool = () => ({ id: "sample", handle: () => [] })`, {
+    batchTaskId: "t-batch-1",
+  })
+  const socketPath = hookDaemonSocketPathForEnv("createClaudeCodeAdapter", DIST_INDEX_URL, fix.env)
+  const daemon = await startHookDaemon({
+    socketPath,
+    modulePath: DIST_INDEX_PATH,
+    adapterFactory: "createClaudeCodeAdapter",
+    env: fix.env,
+    idleTimeoutMs: 5000,
+  })
+  try {
+    const res = await sendHookToDaemon(socketPath, {
+      protocol: HOOK_DAEMON_PROTOCOL_VERSION,
+      adapterFactory: "createClaudeCodeAdapter",
+      moduleUrl: DIST_INDEX_URL,
+      payload: { hook_event_name: "UserPromptSubmit", session_id: "ses_batch_1", prompt: "hi", cwd: fix.workspace },
+      cwd: fix.workspace,
+      clientPid: process.pid,
+      clientPpid: process.ppid,
+      env: pickForwardedEnv(fix.env),
+    })
+    assert.equal(res.status, "answered")
+    // The lifecycle of the session is logged, the heartbeat of an interactive session is not.
+    assert.match(readFileSync(lifecycleEventsLogPath(fix.env), "utf8"), /ide=claude-code kind=prompt session_id=ses_batch_1/)
+    assert.equal(existsSync(interactiveActivityPath(fix.env)), false)
   } finally {
     await daemon.stop()
     fix.cleanup()

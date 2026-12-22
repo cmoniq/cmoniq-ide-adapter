@@ -32,9 +32,10 @@ export interface Adapter {
   /** The version of the agentic IDE the adapter was written for. */
   readonly version: string
   /**
-   * Whether the IDE routes through a context-section pruner (e.g. squirrelevant) or inspects
-   * landmark markers. Defaults to true when omitted; non-proxied IDEs set false to omit
-   * landmark boilerplate from injected text.
+   * Whether the IDE reads the context-section landmark markers of squirrelevant.
+   *
+   * Codex and Antigravity read the text of a tool as it is and set false, so the tools leave
+   * the landmark boilerplate out of the text they inject. Defaults to true when omitted.
    */
   readonly supportsContextMarks?: boolean
   /** The event of a payload. */

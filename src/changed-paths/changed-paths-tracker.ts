@@ -11,7 +11,7 @@
  * it is.
  */
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { homeDir } from "../plugin-slot/slot-layout.js"
 import { worktreeOfSession } from "./session-worktree.js"
@@ -61,8 +61,9 @@ export function rememberWorktreeState(
 /**
  * The paths the tool call created, changed or deleted in the worktree of the session.
  *
- * The empty list when the session has no worktree of its own, and when the snapshot before
- * the call is gone.
+ * The empty list when the session has no worktree of its own, when the snapshot before
+ * the call is gone, and when the worktree of the session is gone: a call that runs in a
+ * worktree that no longer exists changed no path inside it (SRQ-AIA-011).
  */
 export function changedPathsOfToolCall(
   sessionId: string,
@@ -75,6 +76,7 @@ export function changedPathsOfToolCall(
   rmSync(file, { force: true })
   const worktree =
     (directory ? worktreeOfSession(sessionId, directory) : undefined) ?? snapshot.worktree
+  if (!existsSync(worktree)) return []
   const after = readWorktreeState(worktree)
   return changedPathsBetween(new Map(snapshot.files), after)
 }

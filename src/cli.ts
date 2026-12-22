@@ -45,6 +45,7 @@ Groups:
 
 const SETTINGS_SUBCOMMANDS = new Set(["plan", "approve", "status", "adopt"])
 
+/** Whether the argument is the help flag of the command line. */
 function isHelpFlag(arg: string | undefined): boolean {
   return arg === "--help" || arg === "-h"
 }
@@ -221,12 +222,20 @@ function adoptCommand(env: NodeJS.ProcessEnv): number {
   return 0
 }
 
+/**
+ * Whether this module is the program the command line names.
+ *
+ * The command line of an npm bin holds a symlink, and the module URL of this file holds the
+ * path behind it: the symlink is resolved before the two are compared, so the command runs
+ * when it is called through the bin of the package (SRQ-AIA-020).
+ */
 function isDirectInvocation(): boolean {
   const entry = process.argv[1]
   if (typeof entry !== "string" || entry.length === 0) return false
   try {
     return import.meta.url === pathToFileURL(realpathSync(entry)).href
   } catch {
+    // NOTE: a command line that names a path that is gone is no invocation of this program.
     return false
   }
 }

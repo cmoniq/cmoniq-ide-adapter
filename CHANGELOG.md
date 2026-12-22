@@ -76,6 +76,7 @@ All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 ### Fixed
 
 - Scope `cmon_session` per IDE session inside `runHook` so concurrent IDE sessions keep isolated log correlation IDs.
+- Resolve the symlink of the npm bin in the direct-invocation guard so the `ide-adapter` command runs when it is called through the bin of the package.
 
 ## 0.3.0 - 2026-12-22
 

@@ -110,3 +110,29 @@ test("a file the repository ignores is not reported", () => {
   writeFileSync(join(fixture.worktree, "ignored.txt"), "hidden\n")
   deepStrictEqual([...changedPathsOfToolCall("ses_abc123", fixture.repository, fixture.env)], [])
 })
+
+test("a session whose worktree is removed gets no changed path", () => {
+  const fixture = createFixture("ses_abc123")
+  rememberWorktreeState("ses_abc123", fixture.repository, fixture.env)
+  writeFileSync(join(fixture.worktree, "tracked.txt"), "two\n")
+  // The worktree of the session is gone while the session asks for the paths of the call.
+  rmSync(fixture.worktree, { recursive: true, force: true })
+  deepStrictEqual([...changedPathsOfToolCall("ses_abc123", fixture.repository, fixture.env)], [])
+})
+
+test("a file that was changed before the worktree was removed is not reported", () => {
+  const fixture = createFixture("ses_abc123")
+  writeFileSync(join(fixture.worktree, "tracked.txt"), "two\n")
+  rememberWorktreeState("ses_abc123", fixture.repository, fixture.env)
+  // The worktree of the session is gone while the session asks for the paths of the call:
+  // the file it held is not a change of the call, the worktree itself was removed.
+  rmSync(fixture.worktree, { recursive: true, force: true })
+  deepStrictEqual([...changedPathsOfToolCall("ses_abc123", fixture.repository, fixture.env)], [])
+})
+
+test("a worktree that is not a worktree of git gets no changed path", () => {
+  const fixture = createFixture("ses_abc123")
+  const broken = join(fixture.repository, "broken-worktree")
+  mkdirSync(broken)
+  deepStrictEqual([...readWorktreeState(broken)], [])
+})

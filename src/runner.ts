@@ -41,6 +41,10 @@ export interface HookRunResult {
  *
  * A payload of an unknown shape drops the event: the line names the agentic IDE, its version
  * and the field the payload did not carry (SRQ-AIA-004).
+ *
+ * The run happens in a logging context that scopes `cmon_session` to the session of the
+ * agentic IDE: the repeated hook calls of one IDE session append to one session archive, and
+ * the sessions of two IDEs never share one (SRQ-CLG-015).
  */
 export async function runHook(input: HookRunInput): Promise<HookRunResult> {
   const env = input.env ?? process.env
@@ -48,6 +52,8 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
     return { stdout: "" }
   }
   const translation = input.adapter.translate(input.payload)
+  // A context of the caller wins: a program that runs the hook of an IDE session in a context
+  // of its own knows the session better than the payload of the hook does.
   const sessionKey =
     currentContext().cmon_session ??
     (translation.ok && translation.event?.sessionId
@@ -172,6 +178,7 @@ function describePayloadShape(payload: unknown): { payload_kind?: string; presen
   }
 }
 
+/** Whether the value is a plain object - the shape a payload carries its fields in. */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
 }

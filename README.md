@@ -38,7 +38,8 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `createCodexAdapter()` | Adapter for Codex CLI and desktop hook payloads and responses |
 | `createAntigravityAdapter()` | Adapter for Antigravity hook payloads and responses |
 | `runHook(input)` | Translate a hook payload, dispatch to tools, and format the IDE response |
-| `dispatchEvent(event, tools)` | Dispatch a normalized event to tools stably sorted by ascending `Tool.order` (default `0`) and collect actions |
+| `dispatchEvent(event, tools)` | Dispatch a normalized event to tools stably sorted by ascending `Tool.order` (default `0`) and collect actions; every tool receives the capabilities of the IDE at the event |
+| `ToolEventContext` | Capabilities the dispatcher hands to a tool: `canSay` (the IDE can carry a text at the event) and `supportsContextMarks` (the IDE reads the context-section landmark markers) |
 | `orderTools(tools)` | Stably sort tools by ascending `Tool.order` (default `0`, lower runs first) |
 | `loadRegisteredIdeTools(options?)` | Load enabled `ideHooks` factories from `~/.config/cmoniq/cmoniq-tools.json` (skipping `enabled: false` tools and hooks), tagged with owning tool key and sorted by `Tool.order` |
 | `readRegisteredIdeHooks(options?)` | Read enabled `ideHooks` entries from the Cmoniq tools registry |

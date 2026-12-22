@@ -15,7 +15,12 @@ export interface ActionReport {
   readonly reason: string
 }
 
-/** Capabilities of the IDE adapter for the current dispatched event. */
+/**
+ * What the interface tells a tool about the agentic IDE of the dispatched event (SRQ-AIA-003).
+ *
+ * A tool asks for what the agentic IDE carries: the capabilities of the event tell the tool
+ * what the agentic IDE takes at this event.
+ */
 export interface ToolEventContext {
   /** Whether the IDE can carry a `say` action on this event (false e.g. on Antigravity tool hooks). */
   readonly canSay: boolean
@@ -58,6 +63,10 @@ export interface Tool {
   attach?(host: ToolHost): void
   /**
    * The actions the tool wants for the event. No action means the tool only observes.
+   *
+   * The interface hands the tool what the agentic IDE of the event can carry, so the tool
+   * asks only for what the agentic IDE takes (SRQ-AIA-003). A caller that dispatches a tool
+   * outside the dispatcher hands no capabilities.
    */
   handle(event: Event, context?: ToolEventContext): Promise<readonly Action[]> | readonly Action[]
   /**
@@ -73,6 +82,7 @@ export interface Tool {
 /** Default dispatch priority when a tool omits `order` or passes a non-finite number. */
 export const DEFAULT_TOOL_ORDER = 0
 
+/** The dispatch priority of a tool: its own order, or the default when it declares none. */
 function effectiveToolOrder(tool: Tool): number {
   return typeof tool.order === "number" && Number.isFinite(tool.order)
     ? tool.order

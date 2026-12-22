@@ -30,6 +30,9 @@ export interface DispatchResult {
  * Hand one event to the tools and carry the actions they want into the answer of the
  * agentic IDE.
  *
+ * Every tool receives the capabilities of the agentic IDE at this event, so the tool asks
+ * only for what the agentic IDE carries (SRQ-AIA-003).
+ *
  * An action the agentic IDE cannot carry is never faked: the tool that asked for it is told
  * the name of the action and the name of the agentic IDE (SRQ-AIA-003), and it may answer with
  * the actions it wants instead.

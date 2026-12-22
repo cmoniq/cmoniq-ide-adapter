@@ -32,13 +32,20 @@ export function readWorktreeState(worktree: string): WorktreeState {
   return state
 }
 
-/** The paths of the files the worktree has changed: created, changed, deleted and renamed. */
+/**
+ * The paths of the files the worktree has changed: created, changed, deleted and renamed.
+ *
+ * A worktree that is gone names no changed path: the session that removed it asks for the
+ * paths of a directory that no longer exists (SRQ-AIA-011).
+ */
 function changedPathsOfWorktree(worktree: string): string[] {
   if (!existsSync(worktree)) return []
   let output: string
   try {
     output = git(worktree, ["status", "--porcelain", "-z", "--untracked-files=all"])
   } catch {
+    // NOTE: a directory that is not a worktree names no changed path; the session that asks
+    // for the paths of a broken worktree gets an empty answer instead of a failed call.
     return []
   }
   const paths: string[] = []
