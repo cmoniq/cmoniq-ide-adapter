@@ -2,6 +2,21 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.7.0 - 2026-12-22
+
+### Added
+
+- Add `ide-adapter mcp` and `ide-adapter tools` CLI subcommands and library entry points for syncing declarative MCP servers and inspecting registered Cmoniq tools across supported IDEs.
+- Export `uninstallIdePlugin` to cleanly remove IDE plugin slots during tool uninstall, and export `runIdeCli` for flagship `ide` subcommand delegation.
+
+### Changed
+
+- Relicense `@cmoniq/cmoniq-ide-adapter` from FSL-1.1-ALv2 to Apache-2.0, update package `homepage` to `https://cmoniq.eu/#tools`, add thin GitHub Actions CI workflow and live npm/CI badges, and require `@cmoniq/cmoniq-config` `^0.4.0`.
+
+### Documentation
+
+- Document the `mcp` and `tools` CLI commands and `uninstallIdePlugin` in `README.md` and `llms.txt`.
+
 ## 0.6.0 - 2026-12-22
 
 ### Added
