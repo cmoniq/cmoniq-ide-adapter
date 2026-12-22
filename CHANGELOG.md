@@ -2,6 +2,13 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.4.1 - 2026-12-22
+
+### Fixed
+
+- Register the plugin in Codex during `installIdePlugin` and expose pending registration/trust steps (`codexRegistrationCommands`, `slot.pending`, `installed.failures`, and `registerWithIde`) so status checks detect unregistered Codex installations.
+- Install the Claude Code plugin slot where Claude Code loads plugins (`~/.claude/skills`) and locate the adapter entrypoint alongside installed Cmoniq CLIs with clear guidance when none is found.
+
 ## 0.4.0 - 2026-12-22
 
 ### Added
