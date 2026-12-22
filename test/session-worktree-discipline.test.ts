@@ -208,7 +208,7 @@ test("the cleanup moves the session back to the primary checkout and removes the
   try {
     execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", "session/landed", directory])
     const head = execFileSync("git", ["-C", directory, "rev-parse", "HEAD"], { encoding: "utf8" }).trim()
-    const mark = "refs/landed-local/session/landed/" + new Date().toISOString().replace(/[:.]/g, "-")
+    const mark = "refs/landed/session/landed/" + new Date().toISOString().replace(/[:.]/g, "-")
     execFileSync("git", ["-C", repo, "update-ref", mark, head])
 
     const { port, calls } = makePort({

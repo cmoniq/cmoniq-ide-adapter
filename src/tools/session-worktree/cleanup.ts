@@ -4,9 +4,9 @@
  * When a session lands its branch on `main` via `rattorney land`, deleting the worktree
  * synchronously from inside the shell tool pulls the working directory out from under the
  * still-running OpenCode session. Instead, `rattorney land` leaves the landed mark
- * (`refs/landed/<branch>/<time>` or `refs/landed-offline/<branch>/<time>`) in place, and
- * this module verifies that the worktree is landed and clean so the discipline can move the
- * idle session back to the primary checkout first and then remove the worktree and branch.
+ * (`refs/landed/<branch>/<time>`) in place, and this module verifies that the worktree is
+ * landed and clean so the discipline can move the idle session back to the primary checkout
+ * first and then remove the worktree and branch.
  */
 
 import { existsSync, readFileSync } from "node:fs"
@@ -44,8 +44,6 @@ function findLandedMark(primary: string, branch: string, commit: string): string
       "for-each-ref",
       "--format=%(refname) %(objectname)",
       `refs/landed/${branch}/`,
-      `refs/landed-offline/${branch}/`,
-      `refs/landed-local/${branch}/`,
     ])
   } catch {
     return undefined
@@ -136,7 +134,8 @@ export function findLandedWorktree(directory: string): LandedWorktreeInfo | unde
   if (!branch || branch === "main" || !headSha) return undefined
   const markRef = findLandedMark(primary, branch, headSha)
   if (!markRef) return undefined
-  const targetRef = markRef.startsWith("refs/landed/") ? "origin/main" : "main"
+  const hasOriginMain = gitSucceeds(primary, ["show-ref", "--verify", "--quiet", "refs/remotes/origin/main"])
+  const targetRef = hasOriginMain ? "origin/main" : "main"
   if (!gitSucceeds(primary, ["merge-base", "--is-ancestor", headSha, targetRef])) return undefined
   try {
     if (git(directory, ["status", "--porcelain", "--untracked-files=normal"]).trim()) return undefined
@@ -204,7 +203,7 @@ export function findUntouchedSessionWorktree(directory: string): LandedWorktreeI
 
 /**
  * Remove a landed (or untouched) worktree without `--force`, delete its branch using CAS on `headSha`,
- * and remove any matching landed / landed-offline marks pointing at `headSha`.
+ * and remove any matching landed marks pointing at `headSha`.
  */
 export function removeLandedWorktree(info: LandedWorktreeInfo): RemovalOutcome {
   try {
@@ -226,8 +225,6 @@ export function removeLandedWorktree(info: LandedWorktreeInfo): RemovalOutcome {
       "for-each-ref",
       "--format=%(refname) %(objectname)",
       `refs/landed/${info.branch}/`,
-      `refs/landed-offline/${info.branch}/`,
-      `refs/landed-local/${info.branch}/`,
     ])
     for (const line of refs.split("\n")) {
       const trimmed = line.trim()

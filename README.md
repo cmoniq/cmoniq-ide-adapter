@@ -50,6 +50,7 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `createLifecycleEventsTool()` | Record lifecycle events into a bounded, rotated `lifecycle-events.log` |
 | `setupSessionWorktree(port)` | Wire IDE-side worktree strategy and post-landing cleanup through a host port |
 | `writeSessionEnv(sessionId, envFile)` | Write the Claude Code session ID into its hook environment file |
+| `startHookDaemon(options)`, `sendHookToDaemon(...)` | Warm local Unix-socket hook daemon used lazily by subprocess IDE slots (invalidates automatically on build/config changes, auto-exits when idle, fails open cold; set `CMONIQ_HOOK_DAEMON=off` to disable) |
 
 ## Events and actions
 
