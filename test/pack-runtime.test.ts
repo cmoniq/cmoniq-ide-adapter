@@ -10,18 +10,31 @@ import { packRuntime, type PackedPackage } from "../src/pack/runtime.js"
 
 const execFileAsync = promisify(execFile)
 
+/** Resolves the installed root of an ESM package without requiring an exported package.json. */
+function packageRootOf(specifier: string): string {
+  let dir = dirname(fileURLToPath(import.meta.resolve(specifier)))
+  while (!existsSync(join(dir, "package.json"))) {
+    const parent = dirname(dir)
+    if (parent === dir) throw new Error(`could not locate package.json for ${specifier}`)
+    dir = parent
+  }
+  return dir
+}
+
 /** The folder of the packages of the repository, one level above the interface. */
 const PROJECTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
 
-/** The package of the redaction, as it is packed: its build, its manifest and its rule file. */
-const CMON_LOGGING_ROOT = join(PROJECTS, "cmon-logging")
+/** The package of the redaction, resolved via sibling checkout or installed npm dependency. */
+const CMON_LOGGING_ROOT = packageRootOf("@cmoniq/cmoniq-logging")
+
+const MONOREPO_RULES = join(PROJECTS, "redactor", "redact-rules.tsv")
 
 /** The cmon-logging package as the pack script packs it. */
 const CMON_LOGGING: PackedPackage = {
   name: "@cmoniq/cmoniq-logging",
   built: join(CMON_LOGGING_ROOT, "dist", "src"),
   manifest: join(CMON_LOGGING_ROOT, "package.json"),
-  rules: join(CMON_LOGGING_ROOT, "..", "redactor", "redact-rules.tsv"),
+  rules: existsSync(MONOREPO_RULES) ? MONOREPO_RULES : join(CMON_LOGGING_ROOT, "dist", "src", "redact-rules.tsv"),
 }
 
 /**
