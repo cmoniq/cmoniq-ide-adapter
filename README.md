@@ -67,6 +67,7 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `cmoniqToolsPath(env?)` | Resolve the path to `cmoniq-tools.json` (`CMONIQ_TOOLS_FILE` > `XDG_CONFIG_HOME`) |
 | `installIdePlugin(options?)` | Install the `cmoniq-ide-adapter` plugin slot into detected IDEs without mutating existing IDE settings |
 | `inspectIdePlugins(options?)` | Read-only check of plugin slot status across installed IDEs |
+| `checkClaudeToolSearchEnv(env?)` | Advisory diagnostic warning when `ANTHROPIC_BASE_URL` targets a non-Anthropic endpoint without `ENABLE_TOOL_SEARCH=false` |
 | `createOpenCodeProgram(ctx)` | Register OpenCode hooks, bus event translation, and log rotation; returns teardown |
 | `createOpenCodeEventTranslator()` | Translate OpenCode V2 server bus events into canonical adapter events |
 | `createLifecycleEventsTool()` | Record lifecycle events into a bounded, rotated `lifecycle-events.log` |
@@ -104,7 +105,7 @@ An action that an IDE cannot execute is never simulated silently: the adapter no
 
 ## CLI
 
-`ide-adapter` ships three CLI groups reading from `~/.config/cmoniq/cmoniq-tools.json` across Antigravity, Claude Code, Codex, and OpenCode:
+`ide-adapter` ships four CLI groups reading from `~/.config/cmoniq/cmoniq-tools.json` across Antigravity, Claude Code, Codex, and OpenCode:
 
 ```bash
 # Agent permissions
@@ -122,6 +123,9 @@ ide-adapter mcp status        # report wired/unwired state and drift across IDEs
 # Registry runtime toggles (eliminates hand-editing cmoniq-tools.json)
 ide-adapter tools status                              # show global, per-IDE, and per-tool enablement
 ide-adapter tools enable|disable [--ide <id>] [<tool>] # update toggles atomically at any scope
+
+# Environment and plugin-slot diagnostics
+ide-adapter doctor [--json]                           # check IDE plugin slots and non-Anthropic Claude Code ToolSearch config
 ```
 
 OpenCode's `opencode.json` is never mutated by `settings approve` or `mcp wire`; both report drift so git-managed configs stay untouched.

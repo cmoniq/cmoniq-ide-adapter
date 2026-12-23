@@ -30,17 +30,20 @@ import {
 import { claudeCodeDrift, claudeCodeFile, claudeCodeRule, mergeClaudeCodeFile } from "./settings/claude-code.js"
 import { codexDrift, codexFiles, codexPrefixRule, mergeCodexFiles } from "./settings/codex.js"
 import { openCodeDrift, openCodeFile, openCodePermission } from "./settings/opencode.js"
+import { checkClaudeToolSearchEnv } from "./mcp/check-claude-tool-search.js"
 import { runMcpCli } from "./mcp/cli-mcp.js"
+import { inspectIdePlugins } from "./plugin-slot/inspect-ide-plugins.js"
 import { runToolsCli } from "./tools-cli.js"
 
 /** The usage of the command line. */
-const USAGE = `Usage: ide-adapter <settings|mcp|tools> <command> [options]
+const USAGE = `Usage: ide-adapter <settings|mcp|tools|doctor> [command] [options]
        ide-adapter --version | -V
 
 Groups:
   settings   plan | approve | status | adopt   Manage IDE agent permissions
   mcp        plan | wire | unwire | status     Manage opt-in Cmoniq MCP server wiring
   tools      status | enable | disable         Toggle Cmoniq tools globally or per IDE
+  doctor     [--json]                          Inspect IDE plugin slots and environment diagnostics
 `
 
 const SETTINGS_SUBCOMMANDS = new Set(["plan", "approve", "status", "adopt"])
@@ -77,6 +80,9 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
   }
   if (command === "tools") {
     return runToolsCli(argv.slice(1), env)
+  }
+  if (command === "doctor") {
+    return doctorCommand(argv.slice(1), env)
   }
   if (command !== "settings") {
     process.stderr.write(USAGE)
@@ -204,6 +210,46 @@ function statusCommand(env: NodeJS.ProcessEnv): number {
     process.stdout.write(`Codex drift: ${codexMissing.length} missing entries.\n`)
   }
   return 0
+}
+
+/** Inspect IDE plugin slots and emit environment warnings (e.g. non-Anthropic Claude Code ToolSearch). */
+function doctorCommand(argv: readonly string[], env: NodeJS.ProcessEnv): number {
+  let json = false
+  for (const arg of argv) {
+    if (isHelpFlag(arg)) {
+      process.stdout.write("Usage: ide-adapter doctor [--json]\n")
+      return 0
+    }
+    if (arg === "--json") {
+      json = true
+      continue
+    }
+    process.stderr.write(`ERROR: Unknown option "${arg}" for ide-adapter doctor.\nUsage: ide-adapter doctor [--json]\n`)
+    return 1
+  }
+
+  const inspection = inspectIdePlugins({ env })
+  const toolSearchWarning = checkClaudeToolSearchEnv(env)
+  const warnings = toolSearchWarning ? [toolSearchWarning] : []
+  const ok = inspection.slots.every((slot) => slot.installed && slot.pending.length === 0)
+
+  if (json) {
+    process.stdout.write(`${JSON.stringify({ command: "doctor", ok, slots: inspection.slots, warnings }, null, 2)}\n`)
+    return ok ? 0 : 1
+  }
+  if (inspection.slots.length === 0) {
+    process.stdout.write("No installed agentic IDEs detected.\n")
+  } else {
+    for (const slot of inspection.slots) {
+      const state = slot.installed && slot.pending.length === 0 ? "ok" : "fail"
+      process.stdout.write(`  [${state}] ${slot.ide}: ${slot.root}\n`)
+      for (const note of slot.pending) process.stdout.write(`    pending: ${note}\n`)
+    }
+  }
+  for (const warning of warnings) {
+    process.stdout.write(`  [warn] ${warning.code}: ${warning.message}\n    Fix: ${warning.remediation}\n`)
+  }
+  return ok ? 0 : 1
 }
 
 /**

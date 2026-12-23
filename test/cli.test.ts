@@ -27,7 +27,7 @@ test("the command line runs when it is called through the bin of the package", (
   try {
     const run = spawnSync(process.execPath, [link, "--help"], { encoding: "utf8" })
     assert.equal(run.status, 0)
-    assert.match(run.stdout, /Usage: ide-adapter <settings\|mcp\|tools>/)
+    assert.match(run.stdout, /Usage: ide-adapter <settings\|mcp\|tools\|doctor>/)
   } finally {
     rmSync(dirname(link), { recursive: true, force: true })
   }
@@ -36,5 +36,5 @@ test("the command line runs when it is called through the bin of the package", (
 test("the command line runs when it is called through its own path", () => {
   const run = spawnSync(process.execPath, [CLI_PATH, "--help"], { encoding: "utf8" })
   assert.equal(run.status, 0)
-  assert.match(run.stdout, /Usage: ide-adapter <settings\|mcp\|tools>/)
+  assert.match(run.stdout, /Usage: ide-adapter <settings\|mcp\|tools\|doctor>/)
 })

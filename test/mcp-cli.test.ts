@@ -7,6 +7,7 @@ import { upsertCmoniqToolEntry } from "@cmoniq/cmoniq-config"
 import { runCli } from "../src/cli.js"
 import {
   antigravityMcpFile,
+  checkClaudeToolSearchEnv,
   claudeCodeMcpFile,
   codexMcpFile,
   desiredMcpServersForIde,
@@ -70,6 +71,9 @@ test("ide-adapter mcp wire/status/unwire manages Claude Code, Antigravity, Codex
         command: "rattorney",
         args: ["mcp"],
         ideOverrides: {
+          "claude-code": {
+            alwaysLoad: true,
+          },
           codex: {
             args: ["mcp", "--require-session"],
             enabledTools: ["read_request", "validate_request"],
@@ -136,7 +140,12 @@ test("ide-adapter mcp wire/status/unwire manages Claude Code, Antigravity, Codex
     const claudeDoc = JSON.parse(readFileSync(claudeCodeMcpFile(env), "utf8")) as { theme: string; mcpServers: Record<string, unknown> }
     assert.equal(claudeDoc.theme, "dark")
     assert.deepEqual(claudeDoc.mcpServers["cloudflare"], { type: "http", url: "https://mcp.cloudflare.com/mcp" })
-    assert.deepEqual(claudeDoc.mcpServers["rattorney"], { type: "stdio", command: "rattorney", args: ["mcp"] })
+    assert.deepEqual(claudeDoc.mcpServers["rattorney"], {
+      type: "stdio",
+      command: "rattorney",
+      args: ["mcp"],
+      alwaysLoad: true,
+    })
     assert.deepEqual(claudeDoc.mcpServers["reqcoon"], { type: "stdio", command: "reqcoon", args: ["mcp", "--readonly"] })
 
     // Antigravity wired + user server preserved.
@@ -215,6 +224,75 @@ test("onlyWhenAbsent activates rizzstructions MCP when rattorney is disabled and
     const badIde = captureCli(["mcp", "plan", "--ide", "vscode"], env)
     assert.equal(badIde.code, 1)
     assert.match(badIde.stderr, /Unknown IDE "vscode"/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("checkClaudeToolSearchEnv and ide-adapter doctor warn when non-Anthropic ANTHROPIC_BASE_URL runs without ENABLE_TOOL_SEARCH=false", () => {
+  const { dir, env } = setupIsolatedEnv()
+  try {
+    // Silent on native Anthropic or unset base URL.
+    assert.equal(checkClaudeToolSearchEnv({}), undefined)
+    assert.equal(checkClaudeToolSearchEnv({ ANTHROPIC_BASE_URL: "https://api.anthropic.com" }), undefined)
+    assert.equal(checkClaudeToolSearchEnv({ ANTHROPIC_BASE_URL: "https://staging.anthropic.com/v1" }), undefined)
+    // Silent when non-Anthropic endpoint explicitly sets ENABLE_TOOL_SEARCH=false.
+    assert.equal(
+      checkClaudeToolSearchEnv({
+        ANTHROPIC_BASE_URL: "https://api.minimax.io/anthropic",
+        ENABLE_TOOL_SEARCH: "false",
+      }),
+      undefined,
+    )
+    // Warns when non-Anthropic endpoint omits ENABLE_TOOL_SEARCH or keeps it enabled/auto.
+    const warn = checkClaudeToolSearchEnv({ ANTHROPIC_BASE_URL: "https://api.minimax.io/anthropic" })
+    assert.ok(warn)
+    assert.equal(warn.code, "claude-code-non-anthropic-tool-search")
+    assert.equal(warn.baseUrl, "https://api.minimax.io/anthropic")
+    assert.equal(warn.enableToolSearch, null)
+    assert.match(warn.remediation, /ENABLE_TOOL_SEARCH=false/)
+
+    const warnAuto = checkClaudeToolSearchEnv({
+      ANTHROPIC_BASE_URL: "https://api.minimax.io/anthropic",
+      ENABLE_TOOL_SEARCH: "auto",
+    })
+    assert.ok(warnAuto)
+    assert.equal(warnAuto.enableToolSearch, "auto")
+
+    // Surfaced in both `ide-adapter mcp status --json` and `ide-adapter doctor --json`.
+    const minimaxEnv = { ...env, ANTHROPIC_BASE_URL: "https://api.minimax.io/anthropic" }
+    const mcpStatus = captureCli(["mcp", "status", "--ide", "claude-code", "--json"], minimaxEnv)
+    assert.equal(mcpStatus.code, 0)
+    const mcpDoc = JSON.parse(mcpStatus.stdout) as { warnings: Array<{ code: string }> }
+    assert.deepEqual(mcpDoc.warnings.map((w) => w.code), ["claude-code-non-anthropic-tool-search"])
+
+    // `ide-adapter doctor` reports the advisory warning cleanly in both JSON and text forms.
+    const emptyHome = mkdtempSync(join(tmpdir(), "ide-adapter-doctor-"))
+    try {
+      const doctorEnv: NodeJS.ProcessEnv = {
+        HOME: emptyHome,
+        XDG_CONFIG_HOME: join(emptyHome, ".config"),
+        CODEX_HOME: join(emptyHome, ".codex"),
+        ANTIGRAVITY_WINDOWS_CONFIG_DIR: "",
+        ANTHROPIC_BASE_URL: "https://api.minimax.io/anthropic",
+      }
+      const docJson = captureCli(["doctor", "--json"], doctorEnv)
+      assert.equal(docJson.code, 0)
+      const parsed = JSON.parse(docJson.stdout) as { ok: boolean; warnings: Array<{ code: string }> }
+      assert.equal(parsed.ok, true)
+      assert.deepEqual(parsed.warnings.map((w) => w.code), ["claude-code-non-anthropic-tool-search"])
+
+      const docText = captureCli(["doctor"], doctorEnv)
+      assert.equal(docText.code, 0)
+      assert.match(docText.stdout, /claude-code-non-anthropic-tool-search/)
+      assert.match(docText.stdout, /ENABLE_TOOL_SEARCH=false/)
+
+      const cleanDoc = captureCli(["doctor", "--json"], { ...doctorEnv, ENABLE_TOOL_SEARCH: "false" })
+      assert.equal(cleanDoc.code, 0)
+      assert.deepEqual((JSON.parse(cleanDoc.stdout) as { warnings: unknown[] }).warnings, [])
+    } finally {
+      rmSync(emptyHome, { recursive: true, force: true })
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

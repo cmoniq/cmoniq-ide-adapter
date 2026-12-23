@@ -10,7 +10,7 @@ Unified hook events, actions, plugin slot management, and agent settings adapter
 ## TypeScript API
 - `createOpenCodeAdapter`, `createClaudeCodeAdapter`, `createCodexAdapter`, `createAntigravityAdapter`: Construct IDE adapters.
 - `runHook`, `dispatchEvent`: Translate hook payloads, dispatch to tools, and format native IDE responses.
-- `loadRegisteredIdeTools`, `installIdePlugin`, `inspectIdePlugins`: Load enabled `ideHooks` from `~/.config/cmoniq/cmoniq-tools.json` and manage IDE plugin slots.
+- `loadRegisteredIdeTools`, `installIdePlugin`, `inspectIdePlugins`, `checkClaudeToolSearchEnv`: Load enabled `ideHooks` from `~/.config/cmoniq/cmoniq-tools.json`, manage IDE plugin slots, and check Claude Code non-Anthropic `ToolSearch` env diagnostics.
 - `isRuntimeToggleEnabled`, `readCachedCmoniqToolsRegistry`: Live mtime-cached runtime off-switch (`CMONIQ_DISABLED=1`, global `enabled`, per-IDE `ides[ide].enabled`, per-tool `tools[tool].enabled` / `ides[ide]`) evaluated by `runHook`, `dispatchEvent`, and OpenCode built-in bus tools.
 
 ## CLI commands
@@ -18,3 +18,6 @@ Unified hook events, actions, plugin slot management, and agent settings adapter
 - `ide-adapter settings approve`: Write the approved permission lock and merge into Antigravity, Claude Code, and Codex.
 - `ide-adapter settings status`: Report pending proposals and drift between the lock and IDE settings files.
 - `ide-adapter settings adopt`: Remove redundant Antigravity grants already covered by approved rules.
+- `ide-adapter mcp <plan|wire|unwire|status>`: Manage opt-in Cmoniq MCP server wiring (including Claude Code `alwaysLoad`).
+- `ide-adapter tools <status|enable|disable>`: Toggle Cmoniq tools globally or per IDE.
+- `ide-adapter doctor [--json]`: Inspect IDE plugin slots and emit non-Anthropic Claude Code `ToolSearch` warnings.

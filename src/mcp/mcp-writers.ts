@@ -57,7 +57,12 @@ export function mcpConfigFileForIde(ide: AgenticIde, env: NodeJS.ProcessEnv = pr
 
 /** Claude Code entry shape inside `mcpServers`. */
 export function claudeCodeMcpEntry(server: ResolvedMcpServer): Record<string, unknown> {
-  return { type: "stdio", command: server.command, args: [...server.args] }
+  return {
+    type: "stdio",
+    command: server.command,
+    args: [...server.args],
+    ...(server.alwaysLoad === undefined ? {} : { alwaysLoad: server.alwaysLoad }),
+  }
 }
 
 /** Antigravity entry shape inside `mcpServers`. */

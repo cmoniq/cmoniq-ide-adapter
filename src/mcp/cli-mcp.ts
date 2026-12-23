@@ -7,6 +7,7 @@
 import { AGENTIC_IDES, type AgenticIde } from "../events.js"
 import { detectInstalledIdes } from "../plugin-slot/ide-plugin-descriptions.js"
 import { mcpServerWired } from "../skills/mcp-wiring.js"
+import { checkClaudeToolSearchEnv } from "./check-claude-tool-search.js"
 import {
   declaredMcpServers,
   desiredMcpServersForIde,
@@ -153,7 +154,16 @@ export function runMcpCli(argv: readonly string[], env: NodeJS.ProcessEnv = proc
       }))
       return { ide, path, readOnly: ide === "opencode", desiredCount: desired.length, drifted, servers }
     })
-    const payload = { command: parsed.subcommand, owned, declared: declared.map((d) => ({ name: d.name, suppressedBy: d.suppressedBy })), ides: ideReports }
+    const warnings = targetIdes.includes("claude-code")
+      ? [checkClaudeToolSearchEnv(env)].filter((w): w is NonNullable<typeof w> => w !== undefined)
+      : []
+    const payload = {
+      command: parsed.subcommand,
+      owned,
+      declared: declared.map((d) => ({ name: d.name, suppressedBy: d.suppressedBy })),
+      ides: ideReports,
+      warnings,
+    }
     if (parsed.json) {
       process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`)
       return 0
@@ -178,6 +188,9 @@ export function runMcpCli(argv: readonly string[], env: NodeJS.ProcessEnv = proc
         const state = s.drifted ? "drift/missing" : s.wired ? "wired" : "unwired"
         process.stdout.write(`  [${state}] ${s.name}\n`)
       }
+    }
+    for (const warning of warnings) {
+      process.stdout.write(`WARNING: ${warning.message}\n  Fix: ${warning.remediation}\n`)
     }
     return 0
   }

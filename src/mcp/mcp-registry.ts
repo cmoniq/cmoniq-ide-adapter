@@ -42,6 +42,8 @@ export interface ResolvedMcpServer {
   readonly enabledTools?: readonly string[]
   /** Optional default approval mode for the server's tools (Codex `default_tools_approval_mode`). */
   readonly approvalMode?: string
+  /** Optional Claude Code eager-loading toggle (`alwaysLoad`). */
+  readonly alwaysLoad?: boolean
 }
 
 /** Path to the lockfile listing MCP server names owned by `ide-adapter mcp`. */
@@ -128,6 +130,7 @@ export function resolveMcpServerForIde(
     args: [...(override?.args ?? server.args ?? [])],
     ...(override?.enabledTools ? { enabledTools: [...override.enabledTools] } : {}),
     ...(override?.approvalMode ? { approvalMode: override.approvalMode } : {}),
+    ...(override?.alwaysLoad === undefined ? {} : { alwaysLoad: override.alwaysLoad }),
   }
 }
 
