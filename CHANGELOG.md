@@ -2,6 +2,13 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.7.3 - 2026-12-23
+
+### Fixed
+
+- Omit undefined optional fields from normalized OpenCode events and log unexpected event-bus errors cleanly.
+- Include the session working directory on post-tool events from the OpenCode event bus.
+
 ## 0.7.2 - 2026-12-22
 
 ### Added
