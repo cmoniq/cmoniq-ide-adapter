@@ -191,6 +191,7 @@ async function runCold(payload, workspaceDir) {
   const interfaceModule = await loadInterfaceModule()
 ${extra.call}  const tools = [
     interfaceModule.createLifecycleEventsTool(),
+    interfaceModule.createTelemetryUsageTool(),
     interfaceModule.createAgentSettingsTool(),
     ...(await interfaceModule.loadRegisteredIdeTools()),
   ]

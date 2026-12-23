@@ -12,6 +12,7 @@ Unified hook events, actions, plugin slot management, and agent settings adapter
 - `runHook`, `dispatchEvent`: Translate hook payloads, dispatch to tools, and format native IDE responses.
 - `loadRegisteredIdeTools`, `installIdePlugin`, `inspectIdePlugins`, `checkClaudeToolSearchEnv`: Load enabled `ideHooks` from `~/.config/cmoniq/cmoniq-tools.json`, manage IDE plugin slots, and check Claude Code non-Anthropic `ToolSearch` env diagnostics.
 - `isRuntimeToggleEnabled`, `readCachedCmoniqToolsRegistry`: Live mtime-cached runtime off-switch (`CMONIQ_DISABLED=1`, global `enabled`, per-IDE `ides[ide].enabled`, per-tool `tools[tool].enabled` / `ides[ide]`) evaluated by `runHook`, `dispatchEvent`, and OpenCode built-in bus tools.
+- `createTelemetryUsageTool`, `isSuccessfulPrCreateCommand`: Built-in fail-open local usage-state tool (`tool.before`/`tool.after` `inFlightCommandAt`, human prompt returns, `session.end` calibration, and `pr_create` check-in `attach` on IDEs carrying `attach`, silent on Antigravity).
 
 ## CLI commands
 - `ide-adapter settings plan`: Show tool and personal permission proposals with per-IDE translations.

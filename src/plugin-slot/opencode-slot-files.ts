@@ -19,6 +19,7 @@ import {
   createAgentSettingsTool,
   createLifecycleEventsTool,
   createOpenCodeProgram,
+  createTelemetryUsageTool,
   loadRegisteredIdeTools,
 } from "${moduleUrl}"
 
@@ -28,6 +29,7 @@ export default {
   async setup(ctx) {
     const tools = [
       createLifecycleEventsTool(),
+      createTelemetryUsageTool(),
       createAgentSettingsTool(),
       ...(await loadRegisteredIdeTools()),
     ]

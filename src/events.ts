@@ -128,6 +128,8 @@ export interface ToolAfterEvent extends EventBase {
   readonly input?: Record<string, unknown>
   /** The text of the result of the tool call. */
   readonly result: string
+  /** Optional process exit code when the agentic IDE payload supplies one. */
+  readonly exitCode?: number
   /** The directory the session works in, when the IDE names it. */
   readonly cwd?: string
   /**

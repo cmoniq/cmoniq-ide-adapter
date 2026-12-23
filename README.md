@@ -101,7 +101,11 @@ An action that an IDE cannot execute is never simulated silently: the adapter no
 
 ## Runtime off-switch & per-IDE toggles
 
-`runHook`, `dispatchEvent`, and OpenCode's built-in bus handlers (`lifecycle-events-logging`, `session-worktree`) evaluate `~/.config/cmoniq/cmoniq-tools.json` live via an inode/mtime cache (plus `CMONIQ_DISABLED=1` for subprocess hooks and forwarded warm-daemon calls). Toggling top-level `enabled: false`, `ides[ide].enabled: false`, `tools[tool].enabled: false`, or `tools[tool].ides[ide]: false` takes effect immediately without mutating IDE config files or restarting OpenCode. Built-in adapter tools (`lifecycle-events-logging`, `session-worktree`, `agent-settings`) mute alongside registered tools.
+`runHook`, `dispatchEvent`, and OpenCode's built-in bus handlers (`lifecycle-events-logging`, `session-worktree`) evaluate `~/.config/cmoniq/cmoniq-tools.json` live via an inode/mtime cache (plus `CMONIQ_DISABLED=1` for subprocess hooks and forwarded warm-daemon calls). Toggling top-level `enabled: false`, `ides[ide].enabled: false`, `tools[tool].enabled: false`, or `tools[tool].ides[ide]: false` takes effect immediately without mutating IDE config files or restarting OpenCode. Built-in adapter tools (`lifecycle-events-logging`, `telemetry-usage`, `session-worktree`, `agent-settings`) mute alongside registered tools.
+
+## Local usage bookkeeping & pre-idle check-ins
+
+`createTelemetryUsageTool()` (`telemetry-usage`, wired alongside `lifecycle-events-logging`) records `tool.before`/`tool.after` `inFlightCommandAt` timestamps, human prompt returns, and clean `session.end` events into `$XDG_STATE_HOME/cmoniq/usage-state.json` (fail-open, strictly local). When a shell command creates a PR (`gh pr create`, `glab mr create`, or `tea pr create` exiting with status `0`), it evaluates the pre-idle check-in gate and attaches one non-blocking advisory on IDEs carrying `attach` (staying silent on Antigravity).
 
 ## CLI
 

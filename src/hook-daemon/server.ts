@@ -10,6 +10,7 @@ import { runHook } from "../runner.js"
 import type { Tool } from "../tool.js"
 import { createAgentSettingsTool } from "../tools/agent-settings.js"
 import { createLifecycleEventsTool } from "../tools/lifecycle-events-logging.js"
+import { createTelemetryUsageTool } from "../tools/telemetry-usage.js"
 import {
   collectDaemonFingerprint,
   DEFAULT_HOOK_DAEMON_IDLE_MS,
@@ -137,6 +138,7 @@ export async function startHookDaemon(options: StartHookDaemonOptions): Promise<
     if (cached) return cached
     const loaded: Tool[] = [
       createLifecycleEventsTool(),
+      createTelemetryUsageTool(),
       createAgentSettingsTool(),
       ...(await loadRegisteredIdeTools({ env: process.env })),
     ]
