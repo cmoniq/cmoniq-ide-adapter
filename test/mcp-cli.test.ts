@@ -297,3 +297,76 @@ test("checkClaudeToolSearchEnv and ide-adapter doctor warn when non-Anthropic AN
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("checkClaudeToolSearchEnv resolves loopback squirrelevant proxy upstreams before warning", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ide-adapter-squirrelevant-"))
+  try {
+    const sqCfgPath = join(dir, "squirrelevant.json")
+    writeFileSync(
+      sqCfgPath,
+      JSON.stringify({
+        port: 8792,
+        nextHops: {
+          "/v1/messages": "https://api.minimax.io/anthropic",
+        },
+        upstreams: {
+          anthropic: "https://api.anthropic.com",
+          minimax: "https://api.minimax.io/anthropic",
+        },
+      }),
+      "utf8",
+    )
+
+    // Loopback squirrelevant `/anthropic` forwards to real api.anthropic.com -> zero warning.
+    assert.equal(
+      checkClaudeToolSearchEnv({
+        SQUIRRELEVANT_CONFIG: sqCfgPath,
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:8792/anthropic",
+      }),
+      undefined,
+    )
+    assert.equal(
+      checkClaudeToolSearchEnv({
+        SQUIRRELEVANT_CONFIG: sqCfgPath,
+        ANTHROPIC_BASE_URL: "http://localhost:8792/anthropic/",
+      }),
+      undefined,
+    )
+
+    // Loopback squirrelevant `/minimax` forwards to api.minimax.io -> warns and names upstream.
+    const minimaxWarn = checkClaudeToolSearchEnv({
+      SQUIRRELEVANT_CONFIG: sqCfgPath,
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:8792/minimax",
+    })
+    assert.ok(minimaxWarn)
+    assert.equal(minimaxWarn.code, "claude-code-non-anthropic-tool-search")
+    assert.match(minimaxWarn.message, /api\.minimax\.io/)
+
+    // Bare loopback squirrelevant uses nextHops["/v1/messages"] (MiniMax) -> warns.
+    const bareWarn = checkClaudeToolSearchEnv({
+      SQUIRRELEVANT_CONFIG: sqCfgPath,
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:8792",
+    })
+    assert.ok(bareWarn)
+    assert.match(bareWarn.message, /api\.minimax\.io/)
+
+    // Unknown loopback port does not match squirrelevant -> fail-closed warning.
+    const otherPortWarn = checkClaudeToolSearchEnv({
+      SQUIRRELEVANT_CONFIG: sqCfgPath,
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:9999/anthropic",
+    })
+    assert.ok(otherPortWarn)
+
+    // Explicit ENABLE_TOOL_SEARCH=false silences non-Anthropic loopback route.
+    assert.equal(
+      checkClaudeToolSearchEnv({
+        SQUIRRELEVANT_CONFIG: sqCfgPath,
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:8792/minimax",
+        ENABLE_TOOL_SEARCH: "false",
+      }),
+      undefined,
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
