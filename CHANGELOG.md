@@ -2,6 +2,26 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.8.0 - 2026-12-23
+
+### Added
+
+- Add local telemetry-usage bookkeeping and the `pr_create` pre-idle check-in helper across IDE hook events (`tool.before`, `tool.after`, `session.end`).
+- Support named profile resolution, explicit `none`, and dynamic catalog menus in work-focus helpers.
+- Support Claude Code `alwaysLoad` MCP server overrides and add a `doctor` warning when `ENABLE_TOOL_SEARCH` is missing for deferred MCP servers.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-config` `^0.5.0` and `@cmoniq/cmoniq-logging` `^0.7.0`.
+
+### Fixed
+
+- Resolve loopback `squirrelevant` upstreams correctly during the `ToolSearch` environment check.
+
+### Documentation
+
+- Document the write-time focus gate, profile and `none` options, `read_request` focus, local telemetry-usage bookkeeping, `pr_create` pre-idle check-ins, and the `doctor` `ToolSearch` environment check.
+
 ## 0.7.3 - 2026-12-23
 
 ### Fixed

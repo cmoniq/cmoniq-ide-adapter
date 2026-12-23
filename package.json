@@ -1,6 +1,6 @@
 {
   "name": "@cmoniq/cmoniq-ide-adapter",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "description": "Unified hook events, actions, and settings adapter for agentic IDEs",
   "license": "Apache-2.0",
   "repository": {
