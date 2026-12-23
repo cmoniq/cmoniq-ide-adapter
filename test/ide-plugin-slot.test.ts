@@ -189,6 +189,11 @@ test("a machine that Claude Code ran on is detected before any plugin was writte
     assert.deepEqual(detectInstalledIdes(fix.env), [], "a folder of skills alone does not prove the IDE")
     mkdirSync(join(fix.home, ".claude", "plugins"), { recursive: true })
     assert.deepEqual(detectInstalledIdes(fix.env), ["claude-code"])
+    const inspected = inspectIdePlugins({ env: fix.env })
+    assert.equal(inspected.slots.length, 1)
+    assert.equal(inspected.slots[0].ide, "claude-code")
+    assert.equal(inspected.slots[0].installed, false)
+    assert.equal(inspected.slots[0].root, pluginSlotRoot("claude-code", fix.env))
   } finally {
     fix.cleanup()
   }
