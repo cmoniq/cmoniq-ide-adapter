@@ -39,8 +39,8 @@ export interface OpenCodeEventTranslator {
   translate(raw: OpenCodeRawEvent): OpenCodeEventTranslation
 }
 
-// The names of the tools of the calls that are running. A call that never ends (a build, a
-// download) must not let the map grow without a bound.
+// The calls that are running. A call that never ends (a build, a download) must not let the
+// map grow without a bound.
 const MAX_TRACKED_CALLS = 512
 
 // The types of the bus that carry an event of the interface. Every other type is an
@@ -68,7 +68,7 @@ const BUS_TYPES = new Set([
  */
 interface RunningCall {
   readonly tool: string
-  readonly input?: Record<string, unknown>
+  readonly input: Record<string, unknown>
 }
 
 /**
@@ -169,7 +169,9 @@ export function createOpenCodeEventTranslator(
           const callId = readString(data, "id")
           const tool = readString(data, "name")
           if (!tool) return { ok: false, missingField: "tool", detail: raw.type }
-          const input = readRecord(data, "arguments") ?? readRecord(data, "input")
+          // The arguments of the call are the ones the bus names here; an empty set of them is
+          // what the bus names when it names none (SRQ-AIA-001).
+          const input = readRecord(data, "arguments") ?? readRecord(data, "input") ?? {}
           if (callId) rememberCall(calls, callId, tool, input)
           return {
             ok: true,
@@ -194,7 +196,7 @@ export function createOpenCodeEventTranslator(
           if (!tool) return { ok: false, missingField: "tool", detail: raw.type }
           // The bus names the arguments of a call when the call starts, so the event after the
           // call takes them from there (SRQ-AIA-001).
-          const input = call?.input
+          const input = call?.input ?? {}
           if (callId) calls.delete(callId)
           return {
             ok: true,
@@ -206,7 +208,10 @@ export function createOpenCodeEventTranslator(
               tool,
               path: readString(data, "path"),
               command: readString(data, "command"),
-              ...(input ? { input } : {}),
+              input,
+              // The working directory of the session: the payload of the bus names none, so the
+              // event takes the one the adapter knows (SRQ-AIA-001).
+              cwd: options.cwd ?? directoryOf(data),
               result: readString(data, "output") ?? readString(data, "result") ?? readString(data, "text") ?? "",
             },
           }
@@ -242,9 +247,9 @@ function rememberCall(
   calls: Map<string, RunningCall>,
   callId: string,
   tool: string,
-  input?: Record<string, unknown>,
+  input: Record<string, unknown>,
 ): void {
-  calls.set(callId, { tool, ...(input ? { input } : {}) })
+  calls.set(callId, { tool, input })
   if (calls.size > MAX_TRACKED_CALLS) {
     const oldest = calls.keys().next().value
     if (oldest !== undefined) calls.delete(oldest)

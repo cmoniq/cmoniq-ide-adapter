@@ -16,7 +16,8 @@ export interface OpenCodeAdapterOptions {
  * it; the tests hand it a context that records what it was asked to carry.
  *
  * The adapter holds one translator of the bus of OpenCode: the translator remembers the tool
- * of a call that is running, so the events that follow the start of a call know its name.
+ * of a call that is running and the arguments it was made with, so the events that follow the
+ * start of a call know them.
  */
 export function createOpenCodeAdapter(
   ctx: OpenCodeContext,

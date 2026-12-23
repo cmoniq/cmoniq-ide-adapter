@@ -123,7 +123,8 @@ export async function createOpenCodeProgram(
   }
 
   // One adapter for the whole session: the translator of the bus remembers the tool of a call
-  // that is running, so the events that follow the start of a call know its name.
+  // that is running and the arguments it was made with, so the events that follow the start of
+  // a call know them.
   const adapter = createOpenCodeAdapter(adapterContext, { cwd })
 
   // The tools know the IDE through their host: the directory the session works in, the MCP

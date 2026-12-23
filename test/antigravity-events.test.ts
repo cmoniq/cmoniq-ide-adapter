@@ -5,9 +5,34 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { createAntigravityAdapter } from "../src/adapters/antigravity.js"
 import { translateAntigravityPayload } from "../src/adapters/antigravity-translate.js"
+import type { Event } from "../src/events.js"
 import { readAntigravityPayload } from "./payloads.js"
 
 const adapter = createAntigravityAdapter()
+
+/** The fields every event of a kind carries. */
+const REQUIRED: Readonly<Record<Event["kind"], readonly string[]>> = {
+  "session.start": ["kind", "ide", "sessionId", "cwd"],
+  prompt: ["kind", "ide", "sessionId", "prompt", "origin", "marks", "ideDetails", "sources"],
+  "tool.before": ["kind", "ide", "sessionId", "tool"],
+  "tool.after": ["kind", "ide", "sessionId", "tool", "result"],
+  "compaction.before": ["kind", "ide", "sessionId"],
+  "compaction.after": ["kind", "ide", "sessionId"],
+  "session.end": ["kind", "ide", "sessionId", "reason"],
+  observation: ["kind", "ide", "sessionId", "hook", "metrics"],
+}
+
+/** The fields an event of a kind may carry - the shape of the interface (SRQ-AIA-001). */
+const ALLOWED: Readonly<Record<Event["kind"], readonly string[]>> = {
+  "session.start": [...REQUIRED["session.start"]],
+  prompt: [...REQUIRED.prompt, "cwd", "model", "transcriptPath"],
+  "tool.before": [...REQUIRED["tool.before"], "path", "command", "input", "cwd"],
+  "tool.after": [...REQUIRED["tool.after"], "path", "command", "input", "cwd"],
+  "compaction.before": [...REQUIRED["compaction.before"]],
+  "compaction.after": [...REQUIRED["compaction.after"]],
+  "session.end": [...REQUIRED["session.end"]],
+  observation: [...REQUIRED.observation],
+}
 
 /** The event of a recorded payload, or a complaint when the payload has no event. */
 function eventOf(name: string) {
@@ -189,6 +214,30 @@ test("the last entry of the transcript decides the origin of a prompt of the fir
     transcriptPath,
   })
   ok(replayed.ok && replayed.event?.kind === "prompt" && replayed.event.origin === "unknown", "a transcript past initialNumSteps names no origin: unknown")
+})
+
+test("the events of Antigravity carry the fields of their kind and no other (SRQ-AIA-001)", () => {
+  // The shape of an event is the shape of the interface: a tool reads the same fields whatever
+  // the agentic IDE the session runs in.
+  const events: { kind: Event["kind"]; event: Event }[] = [
+    { kind: "session.start", event: eventOf("session-start.json") },
+    { kind: "prompt", event: eventOf("prompt.json") },
+    { kind: "tool.before", event: eventOf("tool-before.json") },
+    { kind: "tool.after", event: eventOf("tool-after.json") },
+    { kind: "tool.before", event: eventOf("tool-before-call-mcp-tool.json") },
+    { kind: "session.end", event: eventOf("session-end.json") },
+    { kind: "observation", event: eventOf("post-invocation.json") },
+  ]
+  for (const { kind, event } of events) {
+    ok(event.kind === kind, "the event carries the kind it was read for")
+    const fields = Object.keys(event)
+    for (const field of REQUIRED[kind]) {
+      ok(fields.includes(field), `the event of ${kind} carries ${field}`)
+    }
+    for (const field of fields) {
+      ok(ALLOWED[kind].includes(field), `the event of ${kind} carries no field outside its shape`)
+    }
+  }
 })
 
 test("the payload after an invocation is an observation, not an event of the session (SRQ-AIA-008)", () => {

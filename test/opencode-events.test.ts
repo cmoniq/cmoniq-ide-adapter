@@ -1,9 +1,36 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert"
 import { test } from "node:test"
+import type { Adapter } from "../src/adapter.js"
 import { createOpenCodeAdapter } from "../src/adapters/opencode.js"
+import type { Event } from "../src/events.js"
+import { createOpenCodeEventTranslator } from "../src/programs/opencode-events.js"
 import { readOpenCodePayload } from "./payloads.js"
 
 const adapter = createOpenCodeAdapter({})
+
+/** The fields every event of a kind carries. */
+const REQUIRED: Readonly<Record<Event["kind"], readonly string[]>> = {
+  "session.start": ["kind", "ide", "sessionId", "cwd"],
+  prompt: ["kind", "ide", "sessionId", "prompt", "origin", "marks", "ideDetails", "sources"],
+  "tool.before": ["kind", "ide", "sessionId", "tool"],
+  "tool.after": ["kind", "ide", "sessionId", "tool", "result"],
+  "compaction.before": ["kind", "ide", "sessionId"],
+  "compaction.after": ["kind", "ide", "sessionId"],
+  "session.end": ["kind", "ide", "sessionId", "reason"],
+  observation: ["kind", "ide", "sessionId", "hook", "metrics"],
+}
+
+/** The fields an event of a kind may carry - the shape of the interface (SRQ-AIA-001). */
+const ALLOWED: Readonly<Record<Event["kind"], readonly string[]>> = {
+  "session.start": [...REQUIRED["session.start"], "source"],
+  prompt: [...REQUIRED.prompt, "promptId", "files", "metadata", "sender"],
+  "tool.before": [...REQUIRED["tool.before"], "path", "command", "input", "promptId", "cwd"],
+  "tool.after": [...REQUIRED["tool.after"], "path", "command", "input", "promptId", "cwd"],
+  "compaction.before": [...REQUIRED["compaction.before"]],
+  "compaction.after": [...REQUIRED["compaction.after"]],
+  "session.end": [...REQUIRED["session.end"]],
+  observation: [...REQUIRED.observation],
+}
 
 /** The body of a recorded payload of OpenCode. */
 function bodyOf(name: string): Record<string, unknown> {
@@ -11,9 +38,9 @@ function bodyOf(name: string): Record<string, unknown> {
   return payload.payload as Record<string, unknown>
 }
 
-/** The event of a recorded payload of OpenCode. */
-function eventOf(name: string) {
-  const translation = adapter.translate(readOpenCodePayload(name))
+/** The event of a recorded payload of OpenCode, as the given adapter reads it. */
+function eventOf(name: string, source: Adapter = adapter) {
+  const translation = source.translate(readOpenCodePayload(name))
   ok(translation.ok, "the payload carries a known shape")
   const event = translation.event
   ok(event, "the payload carries an event")
@@ -77,6 +104,78 @@ test("the events of a tool call carry the working directory of the session (SRQ-
   strictEqual(after.event.cwd, "/tmp/opencode/oc-record")
 })
 
+test("the bus carries the arguments of a call into the event after it (SRQ-AIA-001)", () => {
+  // The bus of OpenCode names the arguments of a call when the call starts, so the translator
+  // remembers them with the name of the tool until the call ends: the tool that answers the
+  // result of a call knows the call it belongs to.
+  const bus = createOpenCodeEventTranslator({ cwd: "/tmp/opencode/oc-record" })
+  const arguments_ = { path: "/tmp/opencode/oc-record/package.json" }
+
+  const started = bus.translate({
+    type: "session.tool.input.started",
+    data: { sessionID: "ses_1", id: "call_1", name: "read", arguments: arguments_ },
+  })
+  ok(started.ok && started.event?.kind === "tool.before")
+  deepStrictEqual(started.event.input, arguments_)
+
+  const finished = bus.translate({
+    type: "session.tool.success",
+    data: { sessionID: "ses_1", id: "call_1", output: "the result" },
+  })
+  ok(finished.ok && finished.event?.kind === "tool.after")
+  deepStrictEqual(finished.event.input, arguments_)
+})
+
+test("the events of a tool call of the bus carry the working directory of the session (SRQ-AIA-001)", () => {
+  // The bus names no working directory either, so the events of a tool call take the one the
+  // translator knows - the directory the session works in.
+  const bus = createOpenCodeEventTranslator({ cwd: "/tmp/opencode/oc-record" })
+
+  const started = bus.translate({
+    type: "session.tool.input.started",
+    data: { sessionID: "ses_1", id: "call_1", name: "read" },
+  })
+  ok(started.ok && started.event?.kind === "tool.before")
+  strictEqual(started.event.cwd, "/tmp/opencode/oc-record")
+
+  const finished = bus.translate({
+    type: "session.tool.success",
+    data: { sessionID: "ses_1", id: "call_1", output: "the result" },
+  })
+  ok(finished.ok && finished.event?.kind === "tool.after")
+  strictEqual(finished.event.cwd, "/tmp/opencode/oc-record")
+})
+
+test("the events of OpenCode carry the fields of their kind and no other (SRQ-AIA-001)", () => {
+  // The shape of an event is the shape of the interface: a tool reads the same fields whatever
+  // the agentic IDE the session runs in.
+  const withCwd = createOpenCodeAdapter({}, { cwd: "/tmp/opencode/oc-record" })
+  const events: { kind: Event["kind"]; event: Event }[] = [
+    { kind: "prompt", event: eventOf("prompt.json", withCwd) },
+    { kind: "tool.before", event: eventOf("read.json", withCwd) },
+    { kind: "tool.after", event: eventOf("read-after.json", withCwd) },
+    { kind: "tool.before", event: eventOf("request.json", withCwd) },
+    { kind: "tool.after", event: eventOf("request-after.json", withCwd) },
+    { kind: "compaction.before", event: eventOf("compaction.json", withCwd) },
+    { kind: "session.start", event: busEventOf("session-created.json", withCwd) },
+    { kind: "session.end", event: busEventOf("session-idle.json", withCwd) },
+    { kind: "compaction.after", event: busEventOf("session-compaction-ended.json", withCwd) },
+    { kind: "observation", event: busEventOf("session-compaction-started.json", withCwd) },
+    { kind: "observation", event: busEventOf("session-model-selected.json", withCwd) },
+    { kind: "observation", event: busEventOf("session-tool-failed.json", withCwd) },
+  ]
+  for (const { kind, event } of events) {
+    strictEqual(event.kind, kind, "the event carries the kind it was read for")
+    const fields = Object.keys(event)
+    for (const field of REQUIRED[kind]) {
+      ok(fields.includes(field), `the event of ${kind} carries ${field}`)
+    }
+    for (const field of fields) {
+      ok(ALLOWED[kind].includes(field), `the event of ${kind} carries no field outside its shape`)
+    }
+  }
+})
+
 test("the adapter names the agentic IDE and its version", () => {
   strictEqual(adapter.ide, "opencode")
   strictEqual(adapter.version, "2.5.1")
@@ -88,9 +187,9 @@ test("the adapter names the agentic IDE and its version", () => {
  * The bus of OpenCode V2 carries its fields under `data`; the program of OpenCode hands them
  * to the adapter as the payload of the hook of that event.
  */
-function busEventOf(name: string) {
+function busEventOf(name: string, source: Adapter = adapter) {
   const raw = readOpenCodePayload(name)
-  const translation = adapter.translate({ kind: raw.type, payload: raw.data })
+  const translation = source.translate({ kind: raw.type, payload: raw.data })
   ok(translation.ok, `${name} carries an event`)
   const event = translation.event
   ok(event, `${name} carries an event`)
