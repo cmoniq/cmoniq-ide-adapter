@@ -1,4 +1,8 @@
-import { readAbilityCatalog } from "./ability-catalog.js"
+import {
+  readAbilityCatalogWithProfiles,
+  type AbilityCatalog,
+  type FocusProfiles,
+} from "./ability-catalog.js"
 import { unknownAbilities } from "./abilities.js"
 import { writeFocus, type WorkFocus } from "./focus-store.js"
 
@@ -8,13 +12,10 @@ export const FOCUS_WORK_TOOL_NAME = "focus_work"
 /** What the agent reads before it calls the tool. */
 export const FOCUS_WORK_DESCRIPTION = [
   "Name the abilities the work of this session needs.",
-  "An ability is one thing the work needs:",
-  "`domain:<id>` (a craft domain with all its rizzes),",
-  "`skill:<id>` (one skill),",
-  "`reminder:<id>` (one reminder),",
-  "`target:<id>` (the develop scope of a project handbook),",
-  "`use:<id>` (the usage manual of a project handbook).",
-  "Call it before the first change of the session and after the work moves on;",
+  "Pass a named `profile` from the ability catalog, explicit `abilities` as `<kind>:<id>`",
+  "(`domain:<id>`, `skill:<id>`, `reminder:<id>`, `target:<id>`, `use:<id>`), both combined,",
+  "or `none: true` for trivial edits needing no optional craft domain or skill.",
+  "Call it before the first edit of an unfocused request or when the work moves on;",
   "the session is handed only what the focus names.",
 ].join(" ")
 
@@ -22,18 +23,26 @@ export const FOCUS_WORK_DESCRIPTION = [
 export const FOCUS_WORK_ARGUMENT_SCHEMA = {
   type: "object",
   properties: {
+    profile: {
+      type: "string",
+      description: "Optional named focus profile from the ability catalog (combinable with abilities).",
+    },
     abilities: {
       type: "array",
       items: { type: "string" },
-      description: "The abilities the work of the session needs, each as `<kind>:<id>`.",
+      description: "Optional abilities the work of the session needs, each as `<kind>:<id>`.",
+    },
+    none: {
+      type: "boolean",
+      description: "Set true for trivial edits needing no optional craft domain or skill (records an empty ability list).",
     },
     requests: {
       type: "array",
       items: { type: "string" },
-      description: "The ids of the requests the work serves now.",
+      description: "Optional ids of the requests the work serves now.",
     },
   },
-  required: ["abilities"],
+  required: [] as readonly string[],
 } as const
 
 /** What the tool needs to do its work. */
@@ -47,11 +56,23 @@ export interface FocusWorkOptions {
    * it lives in the file that rizzstructions writes.
    */
   readonly validAbilities?: readonly string[]
+  /** Optional named focus profiles override paired with `validAbilities`. */
+  readonly focusProfiles?: FocusProfiles
   /** The environment the state directory is taken from. */
   readonly env?: NodeJS.ProcessEnv
   /** The clock, so that a test can hold the time still. */
   readonly now?: () => number
 }
+
+/** Validated and resolved focus arguments ready to persist or check against a task lock. */
+export type FocusInputResolution =
+  | {
+      readonly ok: true
+      readonly abilities: readonly string[]
+      readonly requests: readonly string[]
+      readonly isNone: boolean
+    }
+  | { readonly ok: false; readonly text: string }
 
 /** What the tool answers. */
 export interface FocusWorkOutcome {
@@ -63,22 +84,82 @@ export interface FocusWorkOutcome {
   readonly focus?: WorkFocus
 }
 
-/**
- * Name the abilities the work of the session needs.
- *
- * The tool refuses a name that does not exist and answers with the names it does not know, so
- * that the agent can name them again.
- */
-export function runFocusWork(args: unknown, options: FocusWorkOptions): FocusWorkOutcome {
-  const named = readStringList(args, "abilities")
-  if (!named || named.length === 0) {
+/** Maximum fallback abilities shown when a catalog holds neither profiles nor domains. */
+const FALLBACK_MENU_LIMIT = 12
+
+/** Compact menu listing available focus profiles and craft domains from an ability catalog. */
+export function formatFocusMenu(catalog: AbilityCatalog): string {
+  const profiles = Object.keys(catalog.focusProfiles).sort()
+  const domains = catalog.abilities.filter((ability) => ability.startsWith("domain:")).sort()
+  const parts: string[] = []
+  if (profiles.length > 0) parts.push(`Focus profiles: ${profiles.join(", ")}.`)
+  if (domains.length > 0) parts.push(`Craft domains: ${domains.join(", ")}.`)
+  if (parts.length === 0 && catalog.abilities.length > 0) {
+    const sample = [...catalog.abilities].sort().slice(0, FALLBACK_MENU_LIMIT)
+    parts.push(`Abilities: ${sample.join(", ")}.`)
+  }
+  parts.push("(Or pass none: true for trivial edits.)")
+  return parts.join(" ")
+}
+
+/** Dynamic `focus_work` tool description including available focus profiles and craft domains. */
+export function focusWorkDescription(env: NodeJS.ProcessEnv = process.env): string {
+  const catalog = readAbilityCatalogWithProfiles(env)
+  if (!catalog) return FOCUS_WORK_DESCRIPTION
+  const hasMenu =
+    Object.keys(catalog.focusProfiles).length > 0 ||
+    catalog.abilities.some((ability) => ability.startsWith("domain:"))
+  if (!hasMenu) return FOCUS_WORK_DESCRIPTION
+  return `${FOCUS_WORK_DESCRIPTION} Available — ${formatFocusMenu(catalog)}`
+}
+
+/** Validate and resolve `profile`, `abilities`, `none`, and `requests` without persisting. */
+export function resolveFocusInput(
+  args: unknown,
+  options: Pick<FocusWorkOptions, "validAbilities" | "focusProfiles" | "env"> = {},
+): FocusInputResolution {
+  const record =
+    typeof args === "object" && args !== null && !Array.isArray(args)
+      ? (args as Record<string, unknown>)
+      : {}
+
+  if (record.none !== undefined && typeof record.none !== "boolean") {
+    return { ok: false, text: "Invalid `none` argument: expected boolean true or false." }
+  }
+  if (record.profile !== undefined && typeof record.profile !== "string") {
+    return { ok: false, text: "Invalid `profile` argument: expected a focus profile name string." }
+  }
+  if (record.abilities !== undefined && !Array.isArray(record.abilities)) {
+    return { ok: false, text: "Invalid `abilities` argument: expected an array of `<kind>:<id>` strings." }
+  }
+
+  const isNone = record.none === true
+  const profile = typeof record.profile === "string" && record.profile.trim() !== "" ? record.profile.trim() : undefined
+  const named = readStringList(record, "abilities") ?? []
+  const requests = readStringList(record, "requests") ?? []
+
+  if (isNone && (profile !== undefined || named.length > 0)) {
     return {
       ok: false,
-      text: "The tool needs `abilities`: the list of the abilities the work needs, each as `<kind>:<id>`.",
+      text: "Do not combine `none: true` with `profile` or `abilities`: pass either `none: true` alone or the needed profile/abilities.",
     }
   }
-  const valid = options.validAbilities ?? readAbilityCatalog(options.env)
-  if (!valid) {
+  if (!isNone && profile === undefined && named.length === 0) {
+    return {
+      ok: false,
+      text: "The tool needs `profile`, `abilities` (each as `<kind>:<id>`), or `none: true`.",
+    }
+  }
+
+  const catalog: AbilityCatalog | undefined =
+    options.validAbilities !== undefined || options.focusProfiles !== undefined
+      ? {
+          abilities: options.validAbilities ?? [],
+          focusProfiles: options.focusProfiles ?? {},
+        }
+      : readAbilityCatalogWithProfiles(options.env)
+
+  if (!catalog) {
     return {
       ok: false,
       text:
@@ -86,31 +167,64 @@ export function runFocusWork(args: unknown, options: FocusWorkOptions): FocusWor
         "Name the abilities that the registry holds, or let rizzstructions publish the catalog first.",
     }
   }
-  const unknown = unknownAbilities(named, valid)
+
+  if (isNone) {
+    return { ok: true, abilities: [], requests, isNone: true }
+  }
+
+  let profileAbilities: readonly string[] = []
+  if (profile !== undefined) {
+    if (!Object.prototype.hasOwnProperty.call(catalog.focusProfiles, profile)) {
+      const validProfiles = Object.keys(catalog.focusProfiles).sort()
+      const listed = validProfiles.length > 0 ? validProfiles.join(", ") : "(none)"
+      return {
+        ok: false,
+        text: `Unknown focus profile "${profile}". Valid focus profiles: ${listed}.`,
+      }
+    }
+    profileAbilities = catalog.focusProfiles[profile]
+  }
+
+  const combined = [...new Set([...profileAbilities, ...named])]
+  const unknown = unknownAbilities(combined, catalog.abilities)
   if (unknown.length > 0) {
     return {
       ok: false,
-      text: `These abilities do not exist: ${unknown.join(", ")}. The abilities that exist: ${valid.join(", ")}.`,
+      text: `These abilities do not exist: ${unknown.join(", ")}. The abilities that exist: ${catalog.abilities.join(", ")}.`,
     }
   }
+
+  return { ok: true, abilities: combined, requests, isNone: false }
+}
+
+/**
+ * Name the abilities the work of the session needs.
+ *
+ * The tool refuses an unknown profile or ability and answers with the valid options so the agent
+ * can recover cleanly.
+ */
+export function runFocusWork(args: unknown, options: FocusWorkOptions): FocusWorkOutcome {
+  const resolved = resolveFocusInput(args, options)
+  if (!resolved.ok) return { ok: false, text: resolved.text }
   const focus: WorkFocus = {
-    requests: readStringList(args, "requests") ?? [],
-    abilities: named,
+    requests: resolved.requests,
+    abilities: resolved.abilities,
     setAt: options.now?.() ?? Date.now(),
     toolCalls: 0,
   }
   writeFocus(options.session, focus, options.env)
   return {
     ok: true,
-    text: `The focus of the session is now: ${focus.abilities.join(", ")}.`,
+    text: resolved.isNone
+      ? "The focus of the session is now: none (no optional craft domains or skills)."
+      : `The focus of the session is now: ${focus.abilities.join(", ")}.`,
     focus,
   }
 }
 
 /** The list of texts of one argument, or `undefined` when the argument is not a list. */
-function readStringList(args: unknown, name: string): string[] | undefined {
-  if (typeof args !== "object" || args === null) return undefined
-  const value = (args as Record<string, unknown>)[name]
+function readStringList(args: Record<string, unknown>, name: string): string[] | undefined {
+  const value = args[name]
   if (!Array.isArray(value)) return undefined
   const texts = value.filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "")
   return texts.map((entry) => entry.trim())

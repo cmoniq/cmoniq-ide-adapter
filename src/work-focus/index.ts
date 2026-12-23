@@ -42,7 +42,11 @@ export {
   FOCUS_WORK_ARGUMENT_SCHEMA,
   FOCUS_WORK_DESCRIPTION,
   FOCUS_WORK_TOOL_NAME,
+  focusWorkDescription,
+  formatFocusMenu,
+  resolveFocusInput,
   runFocusWork,
+  type FocusInputResolution,
   type FocusWorkOptions,
   type FocusWorkOutcome,
 } from "./focus-work-tool.js"

@@ -37,18 +37,22 @@ model judge are removed.
 **Naming the domain is the default.** Single rizzes are named only when the agent sees that only a subset of a
 domain is relevant. The judgement has to be efficient.
 
-## The tool `focus_work`
+## The tool `focus_work` (and optional `read_request.focus`)
 
 One tool does everything: it starts a request, switches to the next one, and judges again. Each call is a
 **complete judgement**: a judgement call is cheap, and judging again is the same act.
 
-- **Arguments:** the requests worked on now (one or several that belong together) and the abilities needed for the work.
-- **Without requests:** the focus holds for the session. Chat readings use this, and so do sessions without
-  rattorney.
-- **Validation:** an unknown ability is refused, and the refusal lists the valid abilities.
-- **The list of valid abilities:** with rizzstructions, the domains with their rizzes indented under them.
-  Without rizzstructions, the native skills of the IDE. These aren't grouped for now (13 skills on this
-  machine, none with a category).
+- **Arguments:** a named `profile` from the ability catalog, explicit `abilities` (`<kind>:<id>`), both
+  combined, or explicit `none: true` for trivial edits needing no optional craft domain or skill, plus
+  optional `requests` (open request ids).
+- **Zero extra round-trip on `read_request`:** when `rattorney` is active and an ability catalog exists,
+  `read_request` also accepts the same optional `focus` object (`{ profile?, abilities?, none? }`),
+  validating atomically before saving and binding the resolved focus to the raised request ids.
+- **Auto-binding:** when `focus_work` omits `requests` while the session holds open requests, `rattorney`
+  binds the focus to the currently open request ids automatically.
+- **Validation & visible menu:** an unknown profile or ability is refused with the valid list, and the
+  `focus_work` tool description dynamically lists available focus profiles and craft domains from
+  `abilities.json`.
 
 ### Request by request
 
@@ -59,23 +63,25 @@ my system is!!!"*
 
 ### When the focus must be renewed
 
-The focus is **missing** when it names no open request of the session, or, for a reading without requests,
-when the session has none at all. It is **stale** once, since the last call:
+The focus is **missing** when no focus is recorded, or when an active open request exists while no active
+`taskFocus` lower-bound lock holds and the recorded focus names no open request of the session. It is
+**stale** when, since the focus was last set:
 
-- a reading recorded requests;
-- a task was claimed;
-- a changed path lay in a project handbook the focus does not cover; or
-- the number of tool calls set by the charter passed (the periodic fallback, counted in tool calls; 25 to start, tuned with tracehound).
+- a reading opened new requests not covered by the recorded focus;
+- every request named by the recorded focus was closed (`validate_request`); or
+- a task without a `taskFocus` was claimed (claiming a task carrying a `taskFocus` installs a fresh locked
+  focus instead per `SRQ-RAT-182`).
 
-A compaction is **not** a reason: it doesn't change the work.
+Compactions, reads, searches, and long refactors on the same focused request do **not** expire the focus.
 
 ### Enforcement
 
-- **With rattorney:** when the focus is missing or stale, the next tool call gets the request to call
-  `focus_work` attached. Every further call, except the tools of rattorney and `focus_work` itself, is
-  refused. A refusal is a **failure** and is logged as one; the normal path is the attached request.
-- **Without rattorney:** rizzstructions refuses a write while the session has no focus. That's the simple
-  form for now.
+- **With rattorney (`SRQ-RAT-175`):** writes are gated at **write time** on real work boundaries only.
+  Reads, requirement lookups, and chat-only turns stay completely ungated. When a reading opens requests
+  without a focus (and no `taskFocus` lock holds), the reading answer includes a compact one-line menu
+  reminder. Any detected write while focus is missing or stale is refused with the instruction to call
+  `focus_work` plus the compact profile/domain menu, and logged as `rattorney.focus.refused`.
+- **Without rattorney (`SRQ-RIZ-074`):** rizzstructions refuses a write while the session has no focus.
 
 ## Delivery and release
 

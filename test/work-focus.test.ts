@@ -5,6 +5,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   focusIsStale,
+  focusWorkDescription,
+  formatFocusMenu,
   parseAbility,
   readAbilityCatalog,
   readAbilityCatalogWithProfiles,
@@ -144,4 +146,73 @@ test("the tool refuses every name when the machine has no catalog", () => {
   assert.equal(outcome.ok, false)
   assert.match(outcome.text, /catalog/)
   assert.equal(readFocus("ses-8", env), undefined)
+})
+
+test("the tool resolves a named profile and combines additional abilities without duplicates", () => {
+  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  writeAbilityCatalog(
+    ["domain:general-development", "domain:testing-and-reliability", "skill:implement-features"],
+    env,
+    { "batch-implement": ["domain:general-development", "skill:implement-features"] },
+  )
+  const outcome = runFocusWork(
+    {
+      profile: "batch-implement",
+      abilities: ["domain:testing-and-reliability", "skill:implement-features"],
+      requests: ["req-1"],
+    },
+    { session: "ses-9", env },
+  )
+  assert.equal(outcome.ok, true)
+  assert.deepEqual(readFocus("ses-9", env)?.abilities, [
+    "domain:general-development",
+    "skill:implement-features",
+    "domain:testing-and-reliability",
+  ])
+  assert.deepEqual(readFocus("ses-9", env)?.requests, ["req-1"])
+})
+
+test("the tool refuses an unknown profile and lists valid focus profiles", () => {
+  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  writeAbilityCatalog(["skill:explore-and-archive"], env, { explore: ["skill:explore-and-archive"] })
+  const outcome = runFocusWork({ profile: "made-up" }, { session: "ses-10", env })
+  assert.equal(outcome.ok, false)
+  assert.match(outcome.text, /made-up/)
+  assert.match(outcome.text, /explore/)
+  assert.equal(readFocus("ses-10", env), undefined)
+})
+
+test("the tool accepts explicit none as an empty ability list and refuses combining none with profile or abilities", () => {
+  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  writeAbilityCatalog(["domain:general-development"], env, { dev: ["domain:general-development"] })
+
+  const combined = runFocusWork({ none: true, profile: "dev" }, { session: "ses-11", env })
+  assert.equal(combined.ok, false)
+  assert.match(combined.text, /none: true/)
+  assert.equal(readFocus("ses-11", env), undefined)
+
+  const ok = runFocusWork({ none: true, requests: ["req-trivial"] }, { session: "ses-11", env })
+  assert.equal(ok.ok, true)
+  assert.match(ok.text, /none/)
+  const focus = readFocus("ses-11", env)
+  assert.deepEqual(focus?.abilities, [])
+  assert.deepEqual(focus?.requests, ["req-trivial"])
+})
+
+test("focusWorkDescription and formatFocusMenu surface available profiles and craft domains", () => {
+  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  assert.doesNotMatch(focusWorkDescription(env), /Focus profiles:/)
+  writeAbilityCatalog(
+    ["domain:technical-writing", "domain:general-development", "skill:docusaurus"],
+    env,
+    { "audit-srq": ["domain:technical-writing"], explore: ["skill:docusaurus"] },
+  )
+  const desc = focusWorkDescription(env)
+  assert.match(desc, /Focus profiles: audit-srq, explore\./)
+  assert.match(desc, /Craft domains: domain:general-development, domain:technical-writing\./)
+  assert.match(desc, /none: true/)
+  assert.match(
+    formatFocusMenu({ abilities: ["skill:docusaurus"], focusProfiles: {} }),
+    /Abilities: skill:docusaurus\./,
+  )
 })
