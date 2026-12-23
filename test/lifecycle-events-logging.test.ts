@@ -139,7 +139,6 @@ test("the raw events of OpenCode become the events of the interface", () => {
     ide: "opencode",
     sessionId: "ses_1",
     cwd: "/work",
-    source: undefined,
   })
 
   const started = translator.translate({

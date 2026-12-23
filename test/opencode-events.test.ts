@@ -248,3 +248,35 @@ test("a failed tool call is an observation, not an event of the session (SRQ-AIA
   strictEqual(event.hook, "session.tool.failed")
   strictEqual(event.metrics.error_type, "ToolExecutionError")
 })
+
+test("OpenCode bus events omit absent optional fields instead of setting undefined own properties (SRQ-AIA-001)", () => {
+  const translator = createOpenCodeEventTranslator({ cwd: "/tmp/work" })
+
+  const started = translator.translate({
+    type: "session.created",
+    data: { sessionID: "ses_1" },
+  })
+  ok(started.ok)
+  strictEqual("source" in started.event, false, "absent source must not exist as an own undefined property")
+
+  const toolBefore = translator.translate({
+    type: "session.tool.input.started",
+    data: { sessionID: "ses_1", id: "call_1", name: "read", path: "/tmp/work/a.ts", arguments: { filePath: "/tmp/work/a.ts" } },
+  })
+  ok(toolBefore.ok)
+  strictEqual("promptId" in toolBefore.event, false, "absent promptId must stay absent")
+  strictEqual("command" in toolBefore.event, false, "absent command must stay absent")
+
+  const toolAfter = translator.translate({
+    type: "session.tool.success",
+    data: { sessionID: "ses_1", id: "call_1", output: "ok" },
+  })
+  ok(toolAfter.ok)
+  strictEqual(toolAfter.event.kind, "tool.after")
+  strictEqual(toolAfter.event.path, "/tmp/work/a.ts", "tool.after should carry path remembered from tool.before")
+  strictEqual("command" in toolAfter.event, false, "absent command must stay absent on tool.after")
+  strictEqual("promptId" in toolAfter.event, false, "absent promptId must stay absent on tool.after")
+  for (const [key, value] of Object.entries(toolAfter.event)) {
+    ok(value !== undefined, `event field "${key}" must not be an own undefined property`)
+  }
+})

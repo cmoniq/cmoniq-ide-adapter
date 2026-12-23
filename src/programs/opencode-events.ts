@@ -69,6 +69,8 @@ const BUS_TYPES = new Set([
 interface RunningCall {
   readonly tool: string
   readonly input: Record<string, unknown>
+  readonly path?: string
+  readonly command?: string
 }
 
 /**
@@ -94,17 +96,20 @@ export function createOpenCodeEventTranslator(
       if (!sessionId) return { ok: false, missingField: "sessionId", detail: raw.type }
 
       switch (raw.type) {
-        case "session.created":
+        case "session.created": {
+          const cwd = options.cwd ?? directoryOf(data)
+          const source = readString(data, "source")
           return {
             ok: true,
             event: {
               kind: "session.start",
               ide: "opencode",
               sessionId,
-              cwd: options.cwd ?? directoryOf(data),
-              source: readString(data, "source"),
+              cwd,
+              ...(source === undefined ? {} : { source }),
             },
           }
+        }
 
         case "session.deleted":
           return {
@@ -172,19 +177,23 @@ export function createOpenCodeEventTranslator(
           // The arguments of the call are the ones the bus names here; an empty set of them is
           // what the bus names when it names none (SRQ-AIA-001).
           const input = readRecord(data, "arguments") ?? readRecord(data, "input") ?? {}
-          if (callId) rememberCall(calls, callId, tool, input)
+          const promptId = readPromptId(data)
+          const path = readString(data, "path")
+          const command = readString(data, "command")
+          const cwd = options.cwd ?? directoryOf(data)
+          if (callId) rememberCall(calls, callId, tool, input, path, command)
           return {
             ok: true,
             event: {
               kind: "tool.before",
               ide: "opencode",
               sessionId,
-              promptId: readPromptId(data),
+              ...(promptId === undefined ? {} : { promptId }),
               tool,
-              path: readString(data, "path"),
-              command: readString(data, "command"),
+              ...(path === undefined ? {} : { path }),
+              ...(command === undefined ? {} : { command }),
               input,
-              cwd: options.cwd ?? directoryOf(data),
+              ...(cwd === undefined ? {} : { cwd }),
             },
           }
         }
@@ -197,6 +206,10 @@ export function createOpenCodeEventTranslator(
           // The bus names the arguments of a call when the call starts, so the event after the
           // call takes them from there (SRQ-AIA-001).
           const input = call?.input ?? {}
+          const promptId = readPromptId(data)
+          const path = readString(data, "path") ?? call?.path
+          const command = readString(data, "command") ?? call?.command
+          const cwd = options.cwd ?? directoryOf(data)
           if (callId) calls.delete(callId)
           return {
             ok: true,
@@ -204,14 +217,14 @@ export function createOpenCodeEventTranslator(
               kind: "tool.after",
               ide: "opencode",
               sessionId,
-              promptId: readPromptId(data),
+              ...(promptId === undefined ? {} : { promptId }),
               tool,
-              path: readString(data, "path"),
-              command: readString(data, "command"),
+              ...(path === undefined ? {} : { path }),
+              ...(command === undefined ? {} : { command }),
               input,
               // The working directory of the session: the payload of the bus names none, so the
               // event takes the one the adapter knows (SRQ-AIA-001).
-              cwd: options.cwd ?? directoryOf(data),
+              ...(cwd === undefined ? {} : { cwd }),
               result: readString(data, "output") ?? readString(data, "result") ?? readString(data, "text") ?? "",
             },
           }
@@ -248,8 +261,15 @@ function rememberCall(
   callId: string,
   tool: string,
   input: Record<string, unknown>,
+  path?: string,
+  command?: string,
 ): void {
-  calls.set(callId, { tool, input })
+  calls.set(callId, {
+    tool,
+    input,
+    ...(path === undefined ? {} : { path }),
+    ...(command === undefined ? {} : { command }),
+  })
   if (calls.size > MAX_TRACKED_CALLS) {
     const oldest = calls.keys().next().value
     if (oldest !== undefined) calls.delete(oldest)

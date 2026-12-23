@@ -237,8 +237,15 @@ export async function createOpenCodeProgram(
         if (!BUS_EVENTS.includes(raw.type)) continue
         await answerHook(raw.type, raw.data)
       }
-    })().catch(() => {
-      // The stream of the events ended: the session goes on without those events.
+    })().catch((cause: unknown) => {
+      // Expected abort during plugin teardown stays quiet; unexpected bus failures are logged.
+      if (!controller.signal.aborted) {
+        logger.warn("OpenCode event stream ended unexpectedly", {
+          ide: adapter.ide,
+          version: OPENCODE_VERSION,
+          error: cause instanceof Error ? cause.message : String(cause),
+        })
+      }
     })
   }
 
