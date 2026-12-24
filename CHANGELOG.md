@@ -2,6 +2,17 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.9.0 - 2026-12-24
+
+### Added
+
+- Add `focusWorkOwner` to keep `focus_work` offered by a single MCP server (`rattorney` when enabled, otherwise `rizzstructions`) and add native IDE skill fallback resolution in the ability catalog.
+- Add Antigravity environment detection (`detectAgenticIde`), worktree session disambiguation, and consistent unknown-session recovery guidance (`formatUnknownSessionInstruction`).
+
+### Fixed
+
+- Resolve hoisted workspace dependencies cleanly when packing the Claude Code plugin runtime.
+
 ## 0.8.0 - 2026-12-23
 
 ### Added
