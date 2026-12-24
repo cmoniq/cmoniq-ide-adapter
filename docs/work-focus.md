@@ -1,7 +1,6 @@
 # The work focus — the agent names the knowledge of its work
 
-Agreed with Simon on 2026-12-14 (session `af07d819`). The requirements that carry it are in
-`06_agents_working_directory/process-review/drafts/work-focus-requirements-v2.md`; Simon approved them on 2026-12-14 and they are written to the pages of ide-adapter (SRQ-AIA-011 to SRQ-AIA-014), rattorney (SRQ-RAT-139, SRQ-RAT-175) and rizzstructions (SRQ-RIZ-003, SRQ-RIZ-064, SRQ-RIZ-074; SRQ-RIZ-042 removed).
+Governing requirements: `ide-adapter` (`SRQ-AIA-011`..`SRQ-AIA-014`), `rattorney` (`SRQ-RAT-139`, `SRQ-RAT-175`), and `rizzstructions` (`SRQ-RIZ-003`, `SRQ-RIZ-064`, `SRQ-RIZ-074`).
 
 ## Why
 
@@ -50,9 +49,13 @@ One tool does everything: it starts a request, switches to the next one, and jud
   validating atomically before saving and binding the resolved focus to the raised request ids.
 - **Auto-binding:** when `focus_work` omits `requests` while the session holds open requests, `rattorney`
   binds the focus to the currently open request ids automatically.
-- **Validation & visible menu:** an unknown profile or ability is refused with the valid list, and the
-  `focus_work` tool description dynamically lists available focus profiles and craft domains from
-  `abilities.json`.
+- **Validation, visible menu & native IDE skill fallback (`SRQ-AIA-013`):** an unknown profile or
+  ability is refused with the valid list, and `focusWorkDescription(env, ide)` dynamically lists
+  available focus profiles, craft domains, or native skills. Through `resolveAbilityCatalog`,
+  `rizzstructions`'s published `abilities.json` is used while `rizzstructions` is registered and
+  enabled in `cmoniq-tools.json`; while `rizzstructions` is unregistered or disabled, `ide-adapter`
+  falls back to discovering native IDE skills (`skill:<id>` via `discoverNativeIdeSkills`) from the
+  session IDE's skill folder (or configured IDEs in `cmoniq-tools.json`).
 
 ### Request by request
 
@@ -99,7 +102,7 @@ Compactions, reads, searches, and long refactors on the same focused request do 
   labour: the tool states a fact in the context, and squirrelevant owns the rule (just as a `rattorney.decision`
   landmark finishes the area of its request under squirrelevant's area rule).
 
-  No IDE can take text out of its transcript (all three adapters refuse `withdraw`), so this is how unloading
+  No IDE can take text out of its transcript (all four adapters refuse `withdraw`), so this is how unloading
   works.
 - **No compaction step for now.** The summarizing call passes through squirrelevant too, so cut sections are
   not summarized. Telling the compaction to leave them out would only matter while squirrelevant holds cuts
@@ -119,23 +122,25 @@ Compactions, reads, searches, and long refactors on the same focused request do 
 
 ## Where it lives
 
-The module `@cmoniq/cmoniq-ide-adapter/work-focus` holds:
-- the list of valid abilities;
-- the validation;
-- the tool (schema, description, handler);
-- the focus store, in the state directory, because hooks of some IDEs run as short-lived processes;
-- the serving rule;
+The module `@cmoniq/cmoniq-ide-adapter` (`src/work-focus/`) holds:
+- the ability catalog resolver (`resolveAbilityCatalog`) and native IDE skill discovery (`discoverNativeIdeSkills`);
+- the validation (`resolveFocusInput`, `unknownAbilities`);
+- the tool (`FOCUS_WORK_TOOL_NAME`, `FOCUS_WORK_ARGUMENT_SCHEMA`, `focusWorkDescription`, `runFocusWork`);
+- the focus store (`readFocus`, `writeFocus`), in the state directory, because hooks of some IDEs run as short-lived processes;
+- the single-offer serving rule (`focusWorkOwner`, `SRQ-AIA-014`);
 - the tool-call counter.
 
-Exactly one host serves the tool: rattorney when it is registered and enabled in the registry of Cmoniq
-tools, otherwise rizzstructions.
+Exactly one host serves `focus_work` when `cmoniq-tools.json` is present (`focusWorkOwner(env)`):
+- `"rattorney"` while `rattorney` is registered and enabled;
+- `"rizzstructions"` while `rattorney` is unregistered or disabled and `rizzstructions` is registered and enabled (standalone `rizzstructions` without a `cmoniq-tools.json` also advertises `focus_work`);
+- `"none"` when neither tool is registered and enabled.
 
 The module does **not** hold the gates (rattorney), the delivery and release (rizzstructions), or the
 contract snapshot (rattorney).
 
 ## Still to check
 
-- That the traffic of all three IDEs passes through squirrelevant.
+- That the traffic of all four IDEs passes through squirrelevant.
 - The quality of the agents' judgements is measured from live sessions with tracehound, after the concept
   has been in use for a while. There is no eval set up front. The first known case: session `af07d819`
   needed `requirements-engineering` and never got it.

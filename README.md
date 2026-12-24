@@ -65,6 +65,8 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `readRegisteredIdeHooks(options?)` | Read enabled `ideHooks` entries from the Cmoniq tools registry |
 | `isRuntimeToggleEnabled(options?)`, `readCachedCmoniqToolsRegistry(env?, logger?)` | Evaluate live mtime-cached global, per-IDE, per-tool, and `CMONIQ_DISABLED=1` runtime toggles without reloading IDEs |
 | `cmoniqToolsPath(env?)` | Resolve the path to `cmoniq-tools.json` (`CMONIQ_TOOLS_FILE` > `XDG_CONFIG_HOME`) |
+| `resolveCommandSession(options?)`, `detectAgenticIde(env?, options?)`, `agentSessionOf(env?)`, `isAgentEnvironment(env?)`, `formatUnknownSessionInstruction(hint?)` | Resolve a shell command's or MCP call's session ID and `agenticIde` across OpenCode, Claude Code, Antigravity, and Codex (explicit arg -> IDE env vars -> `session/<slug>` worktree branch -> actionable unknown-session instruction) |
+| `focusWorkOwner(env?)`, `resolveAbilityCatalog(options?)`, `discoverNativeIdeSkills(ide, env?)`, `focusWorkDescription(env?, ide?)`, `runFocusWork(args, options)` | Single-offer `focus_work` ownership (`"rattorney" \| "rizzstructions" \| "none"`), `abilities.json` catalog lookup with native IDE `SKILL.md` fallback when `rizzstructions` is absent/disabled, and session focus execution |
 | `installIdePlugin(options?)` | Install the `cmoniq-ide-adapter` plugin slot into detected IDEs without mutating existing IDE settings |
 | `inspectIdePlugins(options?)` | Read-only check of plugin slot status across installed IDEs |
 | `checkClaudeToolSearchEnv(env?)` | Advisory diagnostic warning when `ANTHROPIC_BASE_URL` targets a non-Anthropic endpoint without `ENABLE_TOOL_SEARCH=false` |

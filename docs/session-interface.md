@@ -1,66 +1,54 @@
 # The session of a command — one answer for every IDE and every channel
 
-Agreed with Simon on 2026-12-14 (session `af07d819`). The requirement is SRQ-AIA-012 on the page of
-ide-adapter, approved on 2026-12-14 (`06_agents_working_directory/process-review/drafts/work-focus-requirements-v2.md`).
+Implemented under `SRQ-AIA-012` in `src/agent-session.ts` and consumed across Cmoniq CLIs and MCP
+servers (including `rattorney`'s automatic `program` derivation under `SRQ-RAT-139` and
+`rizzstructions`'s standalone `focus_work` MCP server).
 
 ## Why
 
-The command line and the MCP server of a tool run outside every hook. They only know what the environment or
-the call tells them. Seen live on 2026-12-14 in a Claude Code session:
-
-| Stored in rizzstructions under | Content | Sent by |
-|---|---|---|
-| `opencode` | the current reading | `rattorney request reading` on the command line: nothing names the IDE, so the default `opencode` applies |
-| `claude-code` | the reading of the message before | the hooks, which know the IDE |
-
-rizzstructions reads the `claude-code` state, so it always worked with the reading of the message before. The
-MCP server of rattorney has the same gap.
+A tool's CLI and stdio MCP server run outside IDE hook payloads. Without one shared resolver,
+CLI/MCP calls previously fell back to `opencode` whenever `RATTORNEY_PROGRAM` was unset, writing
+contract state under `opencode` while hooks read `claude-code`, `antigravity`, or `codex`.
 
 ## The interface
 
 ```ts
-sessionOfCommand(env, namedSession?) → { session, ide }
+resolveCommandSession(options?: ResolveCommandSessionOptions) -> CommandSessionResolution
+detectAgenticIde(env?, options?) -> AgenticIde | undefined
+agentSessionOf(env?) -> string
+isAgentEnvironment(env?) -> boolean
+formatUnknownSessionInstruction(commandHint?) -> string
 ```
 
-Every command line and MCP server of a Cmoniq tool asks ide-adapter for the session of the command. None
-reads `RATTORNEY_SESSION_ID || OPENCODE_SESSION_ID` itself; today rattorney does that in five places. A tool
-does not know or care whether a command reached it through the shell or through MCP: the answer is the same.
+Every Cmoniq CLI and MCP server asks `ide-adapter` for the command's session and agentic IDE rather
+than re-implementing IDE environment checks. The resolution order is identical for shell commands
+and MCP calls.
 
-## The session registry
+## Environment variables & IDE signals
 
-On the first event of a session, ide-adapter records the session in its state directory: the IDE and the
-working directory. Events carry the working directory (`cwd`). With the session id, every tool finds the IDE.
-
-## Neutral names
-
-`CMONIQ_SESSION_ID` and `CMONIQ_IDE` replace `RATTORNEY_SESSION_ID`. The fact belongs to the session, not to
-one tool. The old names are still read until no tool uses them.
-
-## How the session reaches a command: the ability of each IDE
-
-This uses the same pattern as the session-worktree tool (`src/tools/session-worktree/port.ts`): the rule is
-the same in every IDE, the IDEs differ in what they can do, and each IDE offers what it can.
-
-| IDE | Hand-off |
+| Signal kind | Variables / sources checked (in priority order) |
 |---|---|
-| OpenCode | the IDE sets `OPENCODE_SESSION_ID` itself; ide-adapter maps it |
-| Claude Code | ide-adapter writes `CMONIQ_SESSION_ID` and `CMONIQ_IDE` into `CLAUDE_ENV_FILE` at the start of the session; Claude Code reads that file before every command. This extends `src/programs/claude-code-session-env.ts` |
-| Antigravity | no hand-off found: no environment file, and the hooks can't rewrite a call (the answer of a hook carries only `injectSteps`, `decision` and `reason`) |
+| Explicit IDE override (`EXPLICIT_IDE_VARIABLES`) | `RATTORNEY_PROGRAM`, `CMONIQ_IDE` (`opencode`, `claude-code`, `antigravity`, `codex`) |
+| Session ID (`AGENT_SESSION_VARIABLES`) | `RATTORNEY_SESSION_ID`, `OPENCODE_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID`, `CODEX_THREAD_ID` |
+| Agent presence mark (`AGENT_MARK_VARIABLES`) | `CLAUDECODE`, `ANTIGRAVITY_AGENT` |
+| Process ancestry fallback | `resolveIdePid(ide)` when `probeProcessTree` is enabled and no IDE env var is set |
 
-## Resolution order
+## How each IDE supplies the session
 
-ide-adapter answers in a fixed order. The order is the same for the shell and for MCP; which step succeeds
-is ide-adapter's business and is tested per IDE and per channel.
+| IDE | Session & IDE hand-off |
+|---|---|
+| **OpenCode** | Sets `OPENCODE_SESSION_ID` in command environments (`ide-adapter` maps it to `opencode`). |
+| **Claude Code** | `ide-adapter` writes `RATTORNEY_SESSION_ID` into `CLAUDE_ENV_FILE` (`src/programs/claude-code-session-env.ts`), and Claude Code sets `CLAUDE_CODE_SESSION_ID` / `CLAUDECODE`. |
+| **Antigravity** | Recognizes `ANTIGRAVITY_CONVERSATION_ID` and `ANTIGRAVITY_AGENT`, process ancestry, and `session/<slug>` worktree branches on shell commands; shared global MCP servers still receive the conversation ID via explicit `session`. |
+| **Codex** | Sets `CODEX_THREAD_ID` (`ide-adapter` maps it to `codex`). |
 
-1. **The session named in the call** (`--session`, or the `session` argument of an MCP call).
-2. **The session environment** (`CMONIQ_SESSION_ID`, or the IDE's own variable).
-3. **The worktree of the working directory.** The harness gives every session a worktree of its own, so the
-   worktree in which a command runs identifies the session. That's how Antigravity is fully covered on the
-   shell.
-4. **Otherwise** the answer is the instruction to name the session in the command. The refusal texts of the
-   gates already print the session id.
+## Resolution order (`resolveCommandSession`)
 
-**Limit:** an MCP server that one IDE process shares between several sessions, and that runs outside the
-worktrees of those sessions, learns the session only from the call. Where an IDE lets a hook rewrite the input
-of a call, ide-adapter can put the session into the call; whether Claude Code allows that for MCP calls is still
-to check. Antigravity can't, so such a call in Antigravity names the session itself.
+1. **Explicit session argument** (`explicitSession` from `--session` or MCP `session`) -> `source: "explicit"`.
+2. **Environment variables** (`AGENT_SESSION_VARIABLES` via `agentSessionOf(env)`) -> `source: "env"`.
+3. **Session-owned worktree branch** (`session/<slug>` in `cwd`; shared branches such as `main` never guess a session) -> `source: "worktree"`.
+4. **Refusal with guidance:** returns `{ ok: false, agenticIde?, instruction }` produced by `formatUnknownSessionInstruction(commandHint)`, telling the caller to name the session explicitly (e.g. `--session <session-id>` or `session: "<session-id>"`).
+
+**Limit:** a single long-lived global MCP server shared across multiple conversations (such as
+Antigravity Desktop's global `rattorney mcp`) runs outside session worktrees and learns the
+conversation ID only from the explicit `session` parameter on each call.
