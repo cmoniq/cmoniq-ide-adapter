@@ -1,10 +1,11 @@
+import type { AgenticIde } from "../events.js"
 import {
-  readAbilityCatalogWithProfiles,
   type AbilityCatalog,
   type FocusProfiles,
 } from "./ability-catalog.js"
 import { unknownAbilities } from "./abilities.js"
 import { writeFocus, type WorkFocus } from "./focus-store.js"
+import { resolveAbilityCatalog } from "./native-skills.js"
 
 /** The name of the tool that names what the work of a session needs. */
 export const FOCUS_WORK_TOOL_NAME = "focus_work"
@@ -58,6 +59,8 @@ export interface FocusWorkOptions {
   readonly validAbilities?: readonly string[]
   /** Optional named focus profiles override paired with `validAbilities`. */
   readonly focusProfiles?: FocusProfiles
+  /** Agentic IDE of the session (used for native skill fallback when rizzstructions is inactive). */
+  readonly ide?: AgenticIde
   /** The environment the state directory is taken from. */
   readonly env?: NodeJS.ProcessEnv
   /** The clock, so that a test can hold the time still. */
@@ -102,13 +105,16 @@ export function formatFocusMenu(catalog: AbilityCatalog): string {
   return parts.join(" ")
 }
 
-/** Dynamic `focus_work` tool description including available focus profiles and craft domains. */
-export function focusWorkDescription(env: NodeJS.ProcessEnv = process.env): string {
-  const catalog = readAbilityCatalogWithProfiles(env)
+/** Dynamic `focus_work` tool description including available focus profiles, domains, or native skills. */
+export function focusWorkDescription(
+  env: NodeJS.ProcessEnv = process.env,
+  ide?: AgenticIde,
+): string {
+  const catalog = resolveAbilityCatalog({ env, ide })
   if (!catalog) return FOCUS_WORK_DESCRIPTION
   const hasMenu =
     Object.keys(catalog.focusProfiles).length > 0 ||
-    catalog.abilities.some((ability) => ability.startsWith("domain:"))
+    catalog.abilities.length > 0
   if (!hasMenu) return FOCUS_WORK_DESCRIPTION
   return `${FOCUS_WORK_DESCRIPTION} Available — ${formatFocusMenu(catalog)}`
 }
@@ -116,7 +122,7 @@ export function focusWorkDescription(env: NodeJS.ProcessEnv = process.env): stri
 /** Validate and resolve `profile`, `abilities`, `none`, and `requests` without persisting. */
 export function resolveFocusInput(
   args: unknown,
-  options: Pick<FocusWorkOptions, "validAbilities" | "focusProfiles" | "env"> = {},
+  options: Pick<FocusWorkOptions, "validAbilities" | "focusProfiles" | "ide" | "env"> = {},
 ): FocusInputResolution {
   const record =
     typeof args === "object" && args !== null && !Array.isArray(args)
@@ -157,7 +163,7 @@ export function resolveFocusInput(
           abilities: options.validAbilities ?? [],
           focusProfiles: options.focusProfiles ?? {},
         }
-      : readAbilityCatalogWithProfiles(options.env)
+      : resolveAbilityCatalog({ env: options.env, ide: options.ide })
 
   if (!catalog) {
     return {

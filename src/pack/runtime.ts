@@ -20,6 +20,7 @@ import {
   readFileSync,
   readdirSync,
   readlinkSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -123,12 +124,14 @@ export interface PackRuntimeOptions {
  */
 export function packRuntime(options: PackRuntimeOptions): string {
   const { runtimeDir, packages } = options
+  const packedNames = new Set(packages.map((pack) => pack.name))
   return swapTree({
     root: runtimeDir,
     linkName: "node_modules",
     build: (versionDir) => {
+      const copiedDependencies = new Set<string>()
       for (const pack of packages) {
-        copyPackage(pack, versionDir)
+        copyPackage(pack, versionDir, packedNames, copiedDependencies)
       }
     },
   })
@@ -141,14 +144,19 @@ export function packRuntime(options: PackRuntimeOptions): string {
  * manifest beside them, and the rule file of the redaction in the root of the package - the
  * path cmon-logging resolves its rule file by.
  */
-function copyPackage(pack: PackedPackage, versionDir: string): void {
+function copyPackage(
+  pack: PackedPackage,
+  versionDir: string,
+  packedNames: ReadonlySet<string>,
+  copiedDependencies: Set<string>,
+): void {
   const target = join(versionDir, pack.name)
   cpSync(pack.built, join(target, "dist", "src"), {
     recursive: true,
     // The declarations and source maps serve the developers of the package, not the hook.
     filter: (source) => !source.endsWith(".d.ts") && !source.endsWith(".map"),
   })
-  copyDependencies(pack, versionDir)
+  copyDependencies(pack.manifest, versionDir, packedNames, copiedDependencies)
   writeManifest(pack, target)
   if (pack.rules) {
     cpSync(pack.rules, join(target, "redact-rules.tsv"))
@@ -159,28 +167,65 @@ function copyPackage(pack: PackedPackage, versionDir: string): void {
 }
 
 /**
- * Copies the dependencies of a package that come from npm.
- *
- * The packages of the repository are packed on their own, so only the dependencies from npm
- * are copied here.
+ * Walks ancestor `node_modules` folders to find a hoisted or local dependency.
  */
-function copyDependencies(pack: PackedPackage, versionDir: string): void {
-  const manifest = JSON.parse(readFileSync(pack.manifest, "utf8")) as {
+function resolveDependencyDir(startDir: string, name: string): string | undefined {
+  let dir = startDir
+  while (true) {
+    const candidate = join(dir, "node_modules", name)
+    if (existsSync(candidate)) return candidate
+    const parent = dirname(dir)
+    if (parent === dir) return undefined
+    dir = parent
+  }
+}
+
+/**
+ * Copies the dependencies of a package that come from npm or hoisted workspaces.
+ *
+ * Packages explicitly included in `packRuntime({ packages })` are packed on their own, so
+ * only their external or shared dependencies are copied here.
+ */
+function copyDependencies(
+  manifestPath: string,
+  versionDir: string,
+  packedNames: ReadonlySet<string>,
+  copiedDependencies: Set<string>,
+): void {
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
     dependencies?: Record<string, string>
   }
-  const nodeModules = join(dirname(pack.manifest), "node_modules")
+  const packageDir = dirname(manifestPath)
+  const nodeModules = join(packageDir, "node_modules")
   for (const [name, range] of Object.entries(manifest.dependencies ?? {})) {
     if (String(range).startsWith("file:")) continue
-    const source = join(nodeModules, name)
-    if (!existsSync(source)) {
+    if (packedNames.has(name) || copiedDependencies.has(name)) continue
+    const source = resolveDependencyDir(packageDir, name)
+    if (!source) {
       throw new Error(
         `ERROR: the dependency ${name} (${range}) is missing in ${nodeModules}.\n` +
           `  The runtime of the plugin cannot be packed without it.\n` +
-          `  To install it: cd ${dirname(pack.manifest)} && npm install`,
+          `  To install it: cd ${packageDir} && npm install`,
       )
     }
+    copiedDependencies.add(name)
+    const realSource = realpathSync(source)
     // The dependency sits beside the packages of the runtime, where Node looks for it.
-    cpSync(source, join(versionDir, name), { recursive: true })
+    // Resolving the real path turns workspace symlinks into self-contained copies.
+    cpSync(realSource, join(versionDir, name), {
+      recursive: true,
+      filter: (entry) => {
+        const rel = relative(realSource, entry)
+        if (!rel) return true
+        const top = rel.split("/")[0]
+        if (top === "node_modules" || top === "test" || top === ".specify") return false
+        return !entry.endsWith(".d.ts") && !entry.endsWith(".map")
+      },
+    })
+    const depManifest = join(realSource, "package.json")
+    if (existsSync(depManifest)) {
+      copyDependencies(depManifest, versionDir, packedNames, copiedDependencies)
+    }
   }
 }
 

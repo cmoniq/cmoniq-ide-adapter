@@ -1,17 +1,20 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { mkdtempSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
+  discoverNativeIdeSkills,
   focusIsStale,
   focusWorkDescription,
+  focusWorkOwner,
   formatFocusMenu,
   parseAbility,
   readAbilityCatalog,
   readAbilityCatalogWithProfiles,
   readFocus,
   readFocusProfiles,
+  resolveAbilityCatalog,
   runFocusWork,
   unknownAbilities,
   writeAbilityCatalog,
@@ -215,4 +218,148 @@ test("focusWorkDescription and formatFocusMenu surface available profiles and cr
     formatFocusMenu({ abilities: ["skill:docusaurus"], focusProfiles: {} }),
     /Abilities: skill:docusaurus\./,
   )
+})
+
+test("SRQ-AIA-013: focus_work falls back to native IDE skills when rizzstructions is unregistered or disabled", () => {
+  const dir = mkdtempSync(join(tmpdir(), "work-focus-native-"))
+  try {
+    const home = join(dir, "home")
+    const state = join(dir, "state")
+    const registryPath = join(dir, "cmoniq-tools.json")
+    // Install two native Claude Code skills + one non-skill directory (no SKILL.md).
+    mkdirSync(join(home, ".claude", "skills", "custom-review"), { recursive: true })
+    writeFileSync(join(home, ".claude", "skills", "custom-review", "SKILL.md"), "# custom-review\n")
+    mkdirSync(join(home, ".claude", "skills", "deploy-check"), { recursive: true })
+    writeFileSync(join(home, ".claude", "skills", "deploy-check", "SKILL.md"), "# deploy-check\n")
+    mkdirSync(join(home, ".claude", "skills", "not-a-skill"), { recursive: true })
+
+    // 1. rizzstructions unregistered (only rattorney in registry)
+    writeFileSync(
+      registryPath,
+      JSON.stringify({ version: 1, tools: { rattorney: { package: "@cmoniq/cmoniq-rattorney" } } }),
+    )
+    const env = {
+      HOME: home,
+      CMONIQ_WORK_FOCUS_STATE_DIR: state,
+      CMONIQ_TOOLS_FILE: registryPath,
+      CLAUDE_CODE_SESSION_ID: "ses-cc",
+    } as NodeJS.ProcessEnv
+
+    // Even if a stale rizzstructions abilities.json exists on disk, native IDE skills win when rizzstructions is inactive.
+    writeAbilityCatalog(["domain:stale-rizz"], env)
+
+    assert.deepEqual(discoverNativeIdeSkills("claude-code", env), [
+      "skill:custom-review",
+      "skill:deploy-check",
+    ])
+    assert.deepEqual(resolveAbilityCatalog({ env }), {
+      abilities: ["skill:custom-review", "skill:deploy-check"],
+      focusProfiles: {},
+    })
+    assert.match(focusWorkDescription(env), /Abilities: skill:custom-review, skill:deploy-check\./)
+
+    const ok = runFocusWork({ abilities: ["skill:custom-review"] }, { session: "ses-cc", env })
+    assert.equal(ok.ok, true)
+    assert.deepEqual(readFocus("ses-cc", env)?.abilities, ["skill:custom-review"])
+
+    const bad = runFocusWork({ abilities: ["domain:stale-rizz"] }, { session: "ses-cc", env })
+    assert.equal(bad.ok, false)
+    assert.match(bad.text, /skill:custom-review/)
+
+    // 2. rizzstructions registered but disabled -> still falls back to native IDE skills
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney" },
+          rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions", enabled: false },
+        },
+      }),
+    )
+    assert.deepEqual(resolveAbilityCatalog({ env }), {
+      abilities: ["skill:custom-review", "skill:deploy-check"],
+      focusProfiles: {},
+    })
+
+    // 3. rizzstructions registered and enabled -> switches back to rizzstructions catalog
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney" },
+          rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions", enabled: true },
+        },
+      }),
+    )
+    assert.deepEqual(resolveAbilityCatalog({ env }), {
+      abilities: ["domain:stale-rizz"],
+      focusProfiles: {},
+    })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("SRQ-AIA-014: focusWorkOwner selects rattorney, rizzstructions, or none across all registry states", () => {
+  const dir = mkdtempSync(join(tmpdir(), "work-focus-owner-"))
+  try {
+    const registryPath = join(dir, "cmoniq-tools.json")
+    const env = { CMONIQ_TOOLS_FILE: registryPath } as NodeJS.ProcessEnv
+
+    // Missing registry -> none
+    assert.equal(focusWorkOwner(env), "none")
+
+    // Both registered & enabled -> rattorney only
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney", enabled: true },
+          rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions", enabled: true },
+        },
+      }),
+    )
+    assert.equal(focusWorkOwner(env), "rattorney")
+
+    // rattorney disabled + rizzstructions enabled -> rizzstructions only
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney", enabled: false },
+          rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions", enabled: true },
+        },
+      }),
+    )
+    assert.equal(focusWorkOwner(env), "rizzstructions")
+
+    // rattorney absent + rizzstructions enabled -> rizzstructions only
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: { rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" } },
+      }),
+    )
+    assert.equal(focusWorkOwner(env), "rizzstructions")
+
+    // Both disabled -> none
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney", enabled: false },
+          rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions", enabled: false },
+        },
+      }),
+    )
+    assert.equal(focusWorkOwner(env), "none")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
