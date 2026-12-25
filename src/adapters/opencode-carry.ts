@@ -26,6 +26,8 @@ export interface OpenCodeContext {
      * The synthetic message of a session: the one way a text reaches the model of OpenCode.
      */
     synthetic?: (input: { sessionID: string; text: string }) => Promise<unknown>
+    /** Starts programmatic session compaction in OpenCode V2 when supported by the host context. */
+    compact?: (input: { sessionID: string }) => Promise<unknown>
   }
 }
 
@@ -42,6 +44,8 @@ export interface OpenCodeAnswer {
    * replace the summary that OpenCode writes (SRQ-AIA-002).
    */
   readonly system: readonly string[]
+  /** Reasons for which programmatic session compaction was triggered on this event. */
+  readonly compacted?: readonly string[]
 }
 
 /** Why OpenCode cannot carry the action at this event - undefined when it can. */
@@ -65,6 +69,12 @@ export function openCodeCannotCarry(action: Action, event: Event): string | unde
       return event.kind === "compaction.before"
         ? undefined
         : "OpenCode takes the instructions of a compaction only while it compacts"
+    case "trigger-compaction":
+      return event.kind === "prompt" ||
+        event.kind === "tool.after" ||
+        (event.kind === "session.end" && event.reason === "idle")
+        ? undefined
+        : "OpenCode starts a compaction on prompt, tool.after, or idle session end only"
     case "withdraw":
       return "the transcript of OpenCode keeps every text"
   }
@@ -83,6 +93,7 @@ export async function carryOpenCode(
 ): Promise<OpenCodeAnswer> {
   const say: string[] = []
   const system: string[] = []
+  const compacted: string[] = []
   let result: unknown
   for (const action of actions) {
     switch (action.kind) {
@@ -106,13 +117,20 @@ export async function carryOpenCode(
         system.push(action.text)
         break
       }
+      case "trigger-compaction": {
+        if (compacted.length === 0) {
+          await ctx.session?.compact?.({ sessionID: context.event.sessionId })
+        }
+        compacted.push(action.reason)
+        break
+      }
       case "withdraw": {
         // The dispatcher never carries it: the adapter cannot carry a withdrawal.
         break
       }
     }
   }
-  return { say, result, system }
+  return compacted.length > 0 ? { say, result, system, compacted } : { say, result, system }
 }
 
 /**

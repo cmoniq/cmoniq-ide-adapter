@@ -37,6 +37,8 @@ export function antigravityCannotCarry(action: Action, event: Event): string | u
       return "Antigravity replaces the result of a tool call, it does not add to it"
     case "inform-compaction":
       return "Antigravity documents no hook of a compaction"
+    case "trigger-compaction":
+      return "Antigravity cannot trigger compaction programmatically from a hook"
     case "withdraw":
       return "the transcript of Antigravity keeps every text"
   }
@@ -76,6 +78,7 @@ export function carryAntigravity(
       }
       case "attach":
       case "inform-compaction":
+      case "trigger-compaction":
       case "withdraw": {
         // The dispatcher never carries them: the adapter cannot carry these actions.
         break

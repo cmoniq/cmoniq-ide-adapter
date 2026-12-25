@@ -9,11 +9,16 @@ import { readOpenCodePayload } from "./payloads.js"
 
 /** The synthetic messages and permission prompts the adapter sent into the session. */
 const spoken: { sessionID: string; text: string }[] = []
+const compacted: { sessionID: string }[] = []
 const asked: Record<string, unknown>[] = []
 const adapter = createOpenCodeAdapter({
   session: {
     synthetic: async (input) => {
       spoken.push(input)
+      return {}
+    },
+    compact: async (input) => {
+      compacted.push(input)
       return {}
     },
   },
@@ -115,6 +120,17 @@ test("every instruction for the compaction is carried for the summarizer (SRQ-AI
     "keep the decision of the task",
     "keep the landmarks verbatim",
   ])
+})
+
+test("trigger-compaction invokes OpenCode session.compact once per event (SRQ-AIA-002)", async () => {
+  compacted.length = 0
+  const answer = (await answerOf("prompt.json", [
+    { kind: "trigger-compaction", reason: "pruning exhausted above ceiling" },
+  ])) as { compacted?: string[] }
+
+  const body = readOpenCodePayload("prompt.json").payload as Record<string, unknown>
+  deepStrictEqual(compacted, [{ sessionID: body.sessionID }])
+  deepStrictEqual(answer.compacted, ["pruning exhausted above ceiling"])
 })
 
 test("a withdrawal cannot be carried by OpenCode (SRQ-AIA-003)", () => {

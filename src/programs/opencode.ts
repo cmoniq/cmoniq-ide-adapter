@@ -31,6 +31,7 @@ export interface OpenCodeProgramContext {
     hook: (name: string, handler: (input: never) => Promise<void>) => void
     context?: (input: { sessionID: string }) => Promise<readonly unknown[]>
     synthetic?: (input: { sessionID: string; text: string; metadata?: Record<string, unknown> }) => void | Promise<unknown>
+    compact?: (input: { sessionID: string }) => void | Promise<unknown>
     get?: (input: {
       sessionID: string
     }) => Promise<{ readonly projectID?: string; readonly location?: { readonly directory?: string } } | undefined>
@@ -118,6 +119,13 @@ export async function createOpenCodeProgram(
       synthetic: async (input) => {
         await ctx.session.synthetic?.({ sessionID: input.sessionID, text: input.text })
       },
+      ...(ctx.session.compact
+        ? {
+            compact: async (input) => {
+              await ctx.session.compact?.({ sessionID: input.sessionID })
+            },
+          }
+        : {}),
     },
     permission: ctx.permission,
   }

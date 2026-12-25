@@ -63,6 +63,13 @@ export interface InformCompactionAction {
   readonly text: string
 }
 
+/** Requests the agentic IDE to start compacting the session when programmatically supported. */
+export interface TriggerCompactionAction {
+  readonly kind: "trigger-compaction"
+  /** Why compaction is requested; tools can reuse this as a fallback nudge when uncarried. */
+  readonly reason: string
+}
+
 /** Every action of the interface. */
 export type Action =
   | SayAction
@@ -71,6 +78,7 @@ export type Action =
   | AskAction
   | WithdrawAction
   | InformCompactionAction
+  | TriggerCompactionAction
 
 /** The kinds of the actions. */
 export type ActionKind = Action["kind"]
@@ -84,6 +92,7 @@ export function actionText(action: Action): string | undefined {
       return action.text
     case "refuse":
     case "ask":
+    case "trigger-compaction":
       return action.reason
     case "withdraw":
       return action.text

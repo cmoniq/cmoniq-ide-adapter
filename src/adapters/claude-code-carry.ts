@@ -54,6 +54,9 @@ export function claudeCodeCannotCarry(action: Action, event: Event): string | un
       if (event.kind === "compaction.before") return undefined
       return "Claude Code tells the summary of a compaction only while it compacts"
     }
+    case "trigger-compaction": {
+      return "Claude Code cannot trigger compaction programmatically from a hook"
+    }
   }
 }
 

@@ -114,6 +114,38 @@ test("the program of OpenCode hands the instruction of a compaction to the summa
   )
 })
 
+test("the program of OpenCode forwards trigger-compaction to ctx.session.compact (SRQ-AIA-002)", async () => {
+  const hooks = new Map<string, (input: unknown) => Promise<void>>()
+  const compacted: { sessionID: string }[] = []
+  const ctx = {
+    session: {
+      hook: (name: string, handler: (input: never) => Promise<void>) => {
+        hooks.set(name, handler as (input: unknown) => Promise<void>)
+      },
+      compact: async (input: { sessionID: string }) => {
+        compacted.push(input)
+      },
+    },
+    tool: {
+      hook: (name: string, handler: (input: never) => Promise<void>) => {
+        hooks.set(`tool:${name}`, handler as (input: unknown) => Promise<void>)
+      },
+    },
+  } as unknown as OpenCodeProgramContext
+
+  const tool = {
+    id: "compact-trigger-tool",
+    handle: (event: { kind: string }) =>
+      event.kind === "prompt"
+        ? [{ kind: "trigger-compaction", reason: "context ceiling reached" }]
+        : [],
+  }
+
+  await createOpenCodeProgram(ctx, { tools: [tool as never] })
+  await hooks.get("prompt")!({ sessionID: "ses_compact_1", prompt: { text: "continue" } })
+  deepStrictEqual(compacted, [{ sessionID: "ses_compact_1" }])
+})
+
 test("the program of OpenCode reads the events of the bus from their data", async () => {
   const hooks = new Map<string, (input: unknown) => Promise<void>>()
   const seen: string[] = []

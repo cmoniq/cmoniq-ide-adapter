@@ -77,6 +77,7 @@ const ACTIONS: readonly Action[] = [
   { kind: "ask", reason: "confirm the mutation of the issue tracker" },
   { kind: "withdraw", id: "the text", text: "the text that was said" },
   { kind: "inform-compaction", text: "keep the decision of the task" },
+  { kind: "trigger-compaction", reason: "context pruning exhausted above ceiling" },
 ]
 
 /**

@@ -41,6 +41,8 @@ export function codexCannotCarry(action: Action, event: Event): string | undefin
       return "the transcript of Codex keeps every text: it cannot be taken out of the context"
     case "inform-compaction":
       return "Codex takes no instruction for the summary of a compaction: PreCompact can only stop it"
+    case "trigger-compaction":
+      return "Codex cannot trigger compaction programmatically from a hook"
   }
 }
 
