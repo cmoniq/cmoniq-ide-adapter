@@ -51,9 +51,11 @@ One tool does everything: it starts a request, switches to the next one, and jud
   binds the focus to the currently open request ids automatically.
 - **Validation, visible menu & native IDE skill fallback (`SRQ-AIA-013`):** an unknown profile or
   ability is refused with the valid list, and `focusWorkDescription(env, ide)` dynamically lists
-  available focus profiles, craft domains, or native skills. An explicit `none: true` is answered
-  before the catalog is read, so a session that needs no optional craft domain or skill records
-  an empty focus even when the machine holds no ability catalog. Through `resolveAbilityCatalog`,
+  available project handbooks, focus profiles, craft domains, or native skills. A project is a
+  valid name only where it has something to deliver: `target:<id>` needs a project handbook,
+  `use:<id>` a usage manual. An explicit `none: true` is answered before the catalog is read, so
+  a session that needs no optional craft domain or skill records an empty focus even when the machine
+  holds no ability catalog. Through `resolveAbilityCatalog`,
   `rizzstructions`'s published `abilities.json` is used while `rizzstructions` is registered and
   enabled in `cmoniq-tools.json`; while `rizzstructions` is unregistered or disabled, `ide-adapter`
   falls back to the native skills (`skill:<id>` via `discoverNativeIdeSkills`) of the agentic IDE
@@ -93,7 +95,8 @@ Compactions, reads, searches, and long refactors on the same focused request do 
 ## Delivery and release
 
 - rizzstructions delivers only the scopes and rizzes the focus names, plus the project handbooks the
-  changed paths select and the usage manuals the tool calls select (SRQ-RIZ-003).
+  place of work selects and the usage manuals the tool calls select (SRQ-RIZ-003). The place of work is
+  the last changed path that selects a project handbook, so the project stays when the focus changes.
 - **Release** when the focus changes, and nothing selects a scope or a rizz any more (SRQ-RIZ-049,
   SRQ-SRT-016):
   1. rizzstructions stops delivering it;

@@ -264,6 +264,22 @@ test("focusWorkDescription and formatFocusMenu surface available profiles and cr
   )
 })
 
+test("SRQ-AIA-013: the description of focus_work names every project handbook of the catalog and no usage manual", () => {
+  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  const available = (abilities: readonly string[]): string => {
+    writeAbilityCatalog(abilities, env)
+    return focusWorkDescription(env).split(" Available — ")[1]
+  }
+  const none = "(Or pass none: true for trivial edits.)"
+  assert.equal(
+    available(["domain:technical-writing", "target:shop", "use:mail", "target:board"]),
+    `Project handbooks: target:board, target:shop. Craft domains: domain:technical-writing. ${none}`,
+  )
+  assert.equal(available(["target:shop"]), `Project handbooks: target:shop. ${none}`)
+  assert.equal(available(["target:shop", "skill:release"]), `Project handbooks: target:shop. Abilities: skill:release. ${none}`)
+  assert.equal(available(["domain:technical-writing", "use:mail"]), `Craft domains: domain:technical-writing. ${none}`)
+})
+
 test("SRQ-AIA-013: focus_work falls back to native IDE skills when rizzstructions is unregistered or disabled", () => {
   const dir = mkdtempSync(join(tmpdir(), "work-focus-native-"))
   try {

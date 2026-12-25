@@ -105,7 +105,7 @@ export function formatFocusMenu(catalog: AbilityCatalog): string {
   return parts.join(" ")
 }
 
-/** Dynamic `focus_work` tool description including available focus profiles, domains, or native skills. */
+/** Dynamic `focus_work` tool description including available project handbooks, focus profiles, domains, or native skills. */
 export function focusWorkDescription(
   env: NodeJS.ProcessEnv = process.env,
   ide?: AgenticIde,
@@ -116,7 +116,10 @@ export function focusWorkDescription(
     Object.keys(catalog.focusProfiles).length > 0 ||
     catalog.abilities.length > 0
   if (!hasMenu) return FOCUS_WORK_DESCRIPTION
-  return `${FOCUS_WORK_DESCRIPTION} Available — ${formatFocusMenu(catalog)}`
+  const projects = catalog.abilities.filter((ability) => ability.startsWith("target:")).sort()
+  const others = catalog.abilities.filter((ability) => !projects.includes(ability))
+  const handbooks = projects.length > 0 ? `Project handbooks: ${projects.join(", ")}. ` : ""
+  return `${FOCUS_WORK_DESCRIPTION} Available — ${handbooks}${formatFocusMenu({ ...catalog, abilities: others })}`
 }
 
 /** Validate and resolve `profile`, `abilities`, `none`, and `requests` without persisting. */
