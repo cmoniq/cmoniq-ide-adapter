@@ -101,6 +101,7 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `ask` | Prompt the user to approve the tool call |
 | `withdraw` | Remove previously injected text from the session |
 | `inform-compaction` | Pass guidance to context compaction |
+| `trigger-compaction` | Request programmatic session compaction (carried natively by OpenCode via `ctx.session.compact`; reported as uncarried on Claude Code, Codex, and Antigravity so tools can fall back cleanly) |
 
 An action that an IDE cannot execute is never simulated silently: the adapter notifies the requesting tool with the unsupported action name and IDE so the tool can choose a fallback.
 
