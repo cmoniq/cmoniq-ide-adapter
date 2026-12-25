@@ -91,12 +91,18 @@ Compactions, reads, searches, and long refactors on the same focused request do 
   reminder. Any detected write while focus is missing or stale is refused with the instruction to call
   `focus_work` plus the compact profile/domain menu, and logged as `rattorney.focus.refused`.
 - **Without rattorney (`SRQ-RIZ-074`):** rizzstructions refuses a write while the session has no focus.
+- **One answer to "does this command write?":** both gates ask `shellCommandWrites` of ide-adapter, which reads
+  a command the way a shell does. A program whose effect nobody can see (`python3 build.py`) counts as a write.
 
 ## Delivery and release
 
 - rizzstructions delivers only the scopes and rizzes the focus names, plus the project handbooks the
   place of work selects and the usage manuals the tool calls select (SRQ-RIZ-003). The place of work is
   the last changed path that selects a project handbook, so the project stays when the focus changes.
+  A tool call selects a usage manual when it runs a command of the project, calls its MCP server, names its
+  host or changes a path of the manual
+  ([reference](../../rizzstructions/docs/reference.md#what-selects-a-usage-manual)). The manual stays until the
+  session ends, because no call says that a project is no longer used.
 - **Release** when the focus changes, and nothing selects a scope or a rizz any more (SRQ-RIZ-049,
   SRQ-SRT-016):
   1. rizzstructions stops delivering it;

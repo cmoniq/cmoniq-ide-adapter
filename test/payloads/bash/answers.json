@@ -1,0 +1,193 @@
+{
+  "quotes": {
+    "fingerprint": "d1b9388e03b0d198",
+    "answers": {
+      "\"": "rrrwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "'": "rrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "\\": "rrrwrwrwrwrwrwrwrwrwrrrrrrrrrrwrrrrrrrrrrw",
+      ";": "wwrrrrwwrrrrrrwwwwrwrrwwwrwwwwwrrrwwrwwrrw",
+      "&": "wwrrrrwwrrwwrrwwwwrwrrwwwrwwwwwrrrwwrwwrrw",
+      "|": "wwrrrrwwrrwwrrwwwwrwrrwwwrwwwwwrrrwwrwwrrw",
+      "\n": "wwrrrrwwrrrwrrwwwwrwrrwwwrwwwwwrrrwwrwwrrw",
+      " ": "rwrrrrrrwwwwwwwwrwrwrrrrrrrrrrwrrrwwrwwrrw",
+      "a": "rwrrrrrrwwwwwwwwrwrwrrrrrrrrrrwrrrwwrwwrrw",
+      "touch m": "rrrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwwrrrrrrrrrwwrrrrrrrrrwwrrrrrrrrrwwrrrrrrrrrrwrrrrrrrrrrwrrrrrrrrrrwrrrwwrwwrrw",
+      ">/nowhere/m": "wrrrwwrwwrrwwrrrrrrrrrrrwrrrrrrrrrrrrrrrwrrrwrrwrrrwwwwwrrwrrrwwwwwrrwrrrrrwwwwwwwwwwwwwwrrwwwrwwwwwrrrrrrrrrrrrrrrrrrrrrrrrwwwrwwwww"
+    }
+  },
+  "substitutions": {
+    "fingerprint": "601a39e59a6053d9",
+    "answers": {
+      "$(": "rrrrrrrrrrwrrrrrrr",
+      ")": "rrrrrrrrrrrrrrrrrr",
+      "`": "rrrrrrrrrrrwrrrrrr",
+      "\"": "rrrrrrrrrrrrrrrrrr",
+      "'": "rrrrrrrrrrrrrrrrrr",
+      "\\": "rrrrrrrrrrrrrrrrrr",
+      ";": "wrrrrrwrrrrrrrwwww",
+      "a": "rrrrrrrwrrrrrrrrrr",
+      "touch m": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwrrrrrrrrrrrrrrrrrr"
+    }
+  },
+  "comments": {
+    "fingerprint": "7df651cddf2c4440",
+    "answers": {
+      " #": "rrrwwrrrrrrrrrrrrr",
+      "#": "rrrwrrrrwrrrrrrrrr",
+      "\n": "wrrwwrrrrwwwwrrwww",
+      "\\\n": "rrrwrrrrwrrrrrrrrr",
+      "'": "rrrrrrrrrrrrrrrrrr",
+      "\"": "rrrrrrrrrrrrrrrrrr",
+      " <<E": "rrrrrrrrwrrrrrrrrr",
+      ";": "wrrwwrrrrwwwwrrwww",
+      "touch m": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwrrrrrrrrr"
+    }
+  },
+  "ansiQuotes": {
+    "fingerprint": "ed5abb903a144059",
+    "answers": {
+      "$'": "rwwrrrrrrrrrrr",
+      "'": "rwwwrrrrrrrrrr",
+      "\\'": "wrrwrrwrrwwrwr",
+      "\\": "rrwrwwwrrrrrrr",
+      "\"": "rrrrrwrrrrrrrr",
+      "$": "wrrwrrwrrwwrwr",
+      ";touch m;": "wrrwwrwrwwrrrrrwwwrrrrrrwwrwwrwrwwwwrrrrwrrrrwwrwwrrrrrrr"
+    }
+  },
+  "heredocs": {
+    "fingerprint": "34c10548e98c0c26",
+    "answers": {
+      " <<E": "rrrrrrrrwrwwwrrrrrrrrrrrrrrrrrrrrrrrrrrrwr",
+      " <<'E'": "rrrrrrrrrrwwrrrrrrrrrrrrrrrrrrrrrrrrrrrrwr",
+      " <<-E": "rrrrrrrrwrwwwwrrrrrrrrrrrrrrrrrrrrrrrrrrwr",
+      "\n": "wwrrrrrrwwwwwwrrrwrrwwwwwwrwwwwwwwwwwrwwww",
+      "\nE\n": "wwrrrrrrwwwwwwrrrwrrwwwwwwrwwwwwwwwwwrwwww",
+      "\n\tE\n": "wwrrrrrrwwwwwwrrrwrrwwwwwwrwwwwwwwwwwrwwww",
+      "'": "rrrrrrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "\\": "rrrrrrrrwrwwwwwrwrwrrrrrrrrrrrrrrrrrrrrrwr",
+      " #": "rrrrrrrrwwwwwwrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "$(touch m)": "wwwwwwwrwwwwwwwwwwrwwwwwwwwwwrwwwwwwwwwwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrrrrrrwrrrrwwwwwwwwwrwwwwwwwwwwwwwwwwwwrwwwwwwwwwwrwwww",
+      "touch m": "rrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwwrrrrrrrrrwwrrrrrrrrrwwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwwwwwwrwwwwrrrrrrrrrwr"
+    }
+  },
+  "parameters": {
+    "fingerprint": "cdfafe652a6eb72c",
+    "answers": {
+      "\"": "rrwwrrrrrrrrrrrrrrrrrrrrrwrrrrrrrr",
+      "${x:-": "rrrrrrrrwwrrrrrrrrrrrrrrrrrrwrrrrr",
+      "${x#": "rrrrrrrrwwrrrrrrrrrrrrrrrrrrrrrrrr",
+      "}": "wwrrrrrrwwrrrrwwrrrrrwrrwrrrwrwwww",
+      "'": "rrrrrrrrrrwwrrrrrrrrrrrrrrrrrrrrrr",
+      "\\": "rrwwwwwwwwwwwwwwrrrrrrrrwrrrrrrrrr",
+      "{": "wwrrrrrrwwrrrrwwrrrrrwrrwrrrwrwwww",
+      ";touch m;": "wrrrrrwrrwwrrrrrrrrrrrwrrrrrrrrwrrrrrrrrwrwwrwrrrrwrrrrwwwwwwwwrrrrwrwwrwrrrrrrrrrrrrwrwwww",
+      "$(touch m)": "wrrrwrwwwwwrrrrrrrrrrrwrrrrrrrrwrrrrrrrrwrwwwwrrrrwrrrrwwwwwwwwrrrrwrwwwwrrrrrwrrwrrrwrwwww"
+    }
+  },
+  "groups": {
+    "fingerprint": "d95420a4049f3fdf",
+    "answers": {
+      "(": "rrrrrrrrrrrrrrrrrrrrrrrr",
+      ")": "rrrrrrrrrrrrrrrrrrrrrrrr",
+      "((": "rrrrrrrrrrrrrrrrrrrrrrrr",
+      "))": "rrrrrrrrrrrrrrrrrrrrrrrr",
+      " <(": "rrrrrrrrrrrrrwrrrrrrrrrr",
+      " >(": "rrrrrrrrrrrrrwrrrrrrrrrr",
+      ";": "wrrrrrrrrrrrrrrrrrwwrwww",
+      "&": "wrrrrrrrwrrrrrrrrrwwrwww",
+      "|": "wrrrrrrrwrrrrrrrrrwwrwww",
+      "{ ": "rrrrrrrwwwrrrrrrrrrrrrrr",
+      " }": "rrrrrrrwwwrrrrrrrrrrrrrr",
+      "touch m": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwrrrrrrrrrrrwrrrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    }
+  },
+  "cases": {
+    "fingerprint": "0f80f162d8ce8920",
+    "answers": {
+      "$(": "rrrrrrrrrrwrrwrr",
+      "\"": "rrrrrrrrrrrrrrrr",
+      "case a in a)": "rrrrrrrrrrrrrrrr",
+      "(a)": "rrrrrrrrrrrrrrrr",
+      ";;esac": "rrrrrrrrrrrrrrrr",
+      ")": "rrrrrrrrrrrrrrrr",
+      ";": "wrrrrrrrrrrrrrww",
+      " touch m": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwrrrrrrrr"
+    }
+  },
+  "arrays": {
+    "fingerprint": "ddb0b41820838214",
+    "answers": {
+      "\nx=(": "rrrrrrrrrrrrrrrrrrrwrrrrrrrrrrrrrrrrrr",
+      ")": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      " ": "wrrrrrwrwrrrrrwwwwwrwwrwwwwwrrrrrrrrwr",
+      "a": "wrrrrrwrwrrrrrwwwwwrwwrwwwwwrrrrrrrrwr",
+      "'": "rrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      " #": "rrrrrrrrrrrrrrwwrrrrrrrrrrrrrrrrrrrrrr",
+      "\n": "wwrrrrwwwrrrrrwwrrwrwwrwwwwwwrwwrwwwww",
+      ";": "wwrrrrwwwrrrrrwwrrwrwwrwwwwwwrwwrwwwww",
+      "$(touch m)": "wwrwwrwwwwwwwwwwwwwwwrrrrrrrrrrwrwwrwwwwwwrwwrwwwwwrrrrwrrrrrwwwwwwwwwwwwwwwwwwwwwrwwrwwrwwwrwwrwwwwwwrwwrwwwww",
+      "touch m": "rrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwwrrrrrrrrwwwrwwrwwwwwrrrrrrrrwr"
+    }
+  },
+  "arithmetic": {
+    "fingerprint": "9ae63563f66396b0",
+    "answers": {
+      "1": "wrrrrrrrrrwrrrwrrrwwrwrrwrwrwwwrrrrrrrrrwr",
+      " $((": "rrrrrrwrrrrrrrrrrrrrrrwrrrrrrrrrrrrrrrrrrr",
+      "\n((": "rrrrrrrrrrrrrrrrrrrrrrwrrrrrrrrrrrrrrrrrrr",
+      "))": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      ")": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "<<": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwr",
+      "#": "wrrrrrrrrrwrrrwrrrwwrwrrwrwrwwwrrrrrrrrrwr",
+      "'": "rrrrrrrrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "\n": "wwrrrrrrrrwrrrrrrrwwrwrrwrwrwwwrwrrwrwrwww",
+      "$(touch m)": "wrwrrwrwrwwwrrwrrrrrrrrwwwwwwwwwwwrrrrrrrrrrrrrrrrrrrrrrrwrrwrwrwwwrrrrwrrrrwwrwrrwrwrwwwrrrrrrrwrrrwwwwwwwwwwwrwrrwrwrwwwrwrrwrwrwww",
+      "touch m": "rrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrwrrrrrrrrrrrrrrrrrrrrrwwrwrrwrwrwwwrrrrrrrrrwr"
+    }
+  },
+  "places": {
+    "fingerprint": "b8ac1d96d0db708d",
+    "answers": {
+      "X": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "echo a; X": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "echo a && X": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "echo a & X": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "echo a | X": "wwwwwwwwwwrwwwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwrwwwwwwwwwwwwwwwwwwwwwwwwwwwr",
+      "echo a\nX": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "echo a \\\n; X": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "(X)": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "((echo a); X)": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "{ X; }": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "! X": "wwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "if X; then echo a; fi": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "if true; then X; fi": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "if false; then echo a; else X; fi": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "if (X) then echo a; fi": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "if (true) then X; fi": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "while X; do break; done": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "until X; do break; done": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "for i in a b; do X; done": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "for i in $(X); do echo a; done": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwww",
+      "echo $(X)": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwww",
+      "echo \"$(X)\"": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwww",
+      "echo `X`": "wwwwwwwwwwwwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "echo \"`X`\"": "wwwwwwwwwwwwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrrwwwwwwwwwwwwwww",
+      "echo ${a:-$(X)}": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwww",
+      "echo \"${a:-$(X)}\"": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwww",
+      "echo \"${a%'\"'}\"; X": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "echo $((1 + $(X; echo 1)))": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "a=$(X)": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwww",
+      "a=(b $(X))": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwww",
+      "[[ -n $(X) ]]": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwwwrwwww",
+      "cat <(X)": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwwww",
+      "true <<E\n$(X)\nE": "wwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwrrrwwwwwwwwwwwrrwwwwwwwwwwwwwwwwwwwwwwwrrrwwww",
+      "true <<'E'\nit's\nE\nX": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "echo a # it's\nX # that's": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      "case a in a) X;; esac": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "case a in b) ;; *) X;; esac": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww",
+      "echo \"$(case a in a) X;; esac)\"": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwwww",
+      "f() { X; }; f": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwrwrwwww"
+    }
+  }
+}

@@ -122,6 +122,21 @@ function translatePrompt(body: Record<string, unknown>): Translation {
   }
 }
 
+/** The namespaces of OpenCode's own tools; every other namespace is the name of an MCP server. */
+const OWN_NAMESPACES: ReadonlySet<string> = new Set(["automation", "browser", "console_watch", "machine", "opencode"])
+
+/**
+ * The name of the tool of a call. The tool of an MCP server is `mcp__<server>__<tool>` in every
+ * agentic IDE; OpenCode registers it under its bare name and puts the server into the namespace.
+ */
+function toolNameOf(body: Record<string, unknown>): string | undefined {
+  const info = asRecord(body.info) ?? {}
+  const name = readString(info, "name") ?? readString(body, "tool")
+  const namespace = readString(asRecord(info.options) ?? {}, "namespace")
+  if (!name || !namespace || OWN_NAMESPACES.has(namespace.split(".")[0])) return name
+  return `mcp__${namespace}__${name}`
+}
+
 /**
  * A tool call of OpenCode: before it runs, and after it ran.
  *
@@ -131,8 +146,7 @@ function translatePrompt(body: Record<string, unknown>): Translation {
 function translateTool(body: Record<string, unknown>, after: boolean, cwd?: string): Translation {
   const sessionId = readString(body, "sessionID")
   if (!sessionId) return { ok: false, missingField: "sessionID" }
-  const info = asRecord(body.info) ?? {}
-  const tool = readString(info, "name") ?? readString(body, "tool")
+  const tool = toolNameOf(body)
   if (!tool) return { ok: false, missingField: "tool" }
   const input = asRecord(body.input) ?? {}
   const path = readString(input, "path") ?? readString(input, "filePath")

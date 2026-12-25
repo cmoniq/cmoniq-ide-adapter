@@ -4,6 +4,7 @@ import type { Adapter } from "../src/adapter.js"
 import { createOpenCodeAdapter } from "../src/adapters/opencode.js"
 import type { Event } from "../src/events.js"
 import { createOpenCodeEventTranslator } from "../src/programs/opencode-events.js"
+import { mcpServerOf } from "../src/tool-names.js"
 import { readOpenCodePayload } from "./payloads.js"
 
 const adapter = createOpenCodeAdapter({})
@@ -88,6 +89,27 @@ test("a tool call carries the arguments of the call before and after it ran (SRQ
   strictEqual(after.kind, "tool.after")
   deepStrictEqual(before.input, (bodyOf("request.json").input as Record<string, unknown>))
   deepStrictEqual(after.input, (bodyOf("request-after.json").input as Record<string, unknown>))
+})
+
+test("a tool of an MCP server carries the name of the server, as in every other agentic IDE (SRQ-AIA-001)", () => {
+  // The namespace is the one that the source of OpenCode 2.6.1 gives to the tools of an MCP server and to
+  // some tools of its own; the recorded calls hold none.
+  for (const recording of ["request.json", "request-after.json"]) {
+    const toolIn = (namespace: string): string => {
+      const recorded = readOpenCodePayload(recording)
+      const body = bodyOf(recording)
+      const info = { ...(body.info as Record<string, unknown>), options: { namespace, codemode: true } }
+      const translation = adapter.translate({ ...recorded, payload: { ...body, info } })
+      ok(translation.ok && translation.event && "tool" in translation.event)
+      return translation.event.tool
+    }
+    strictEqual(toolIn("redmine-mcp-server"), "mcp__redmine-mcp-server__read_request")
+    strictEqual(mcpServerOf(toolIn("redmine-mcp-server")), "redmine-mcp-server")
+    for (const own of ["opencode", "opencode.session", "machine", "automation", "browser.tabs", "console_watch"]) {
+      strictEqual(toolIn(own), "read_request", own)
+      strictEqual(mcpServerOf(toolIn(own)), undefined, own)
+    }
+  }
 })
 
 test("the events of a tool call carry the working directory of the session (SRQ-AIA-001)", () => {

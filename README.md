@@ -67,6 +67,9 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `cmoniqToolsPath(env?)` | Resolve the path to `cmoniq-tools.json` (`CMONIQ_TOOLS_FILE` > `XDG_CONFIG_HOME`) |
 | `resolveCommandSession(options?)`, `detectAgenticIde(env?, options?)`, `agentSessionOf(env?)`, `isAgentEnvironment(env?)`, `formatUnknownSessionInstruction(hint?)` | Resolve a shell command's or MCP call's session ID and `agenticIde` across OpenCode, Claude Code, Antigravity, and Codex (explicit arg -> IDE env vars -> `session/<slug>` worktree branch -> actionable unknown-session instruction) |
 | `focusWorkOwner(env?)`, `resolveAbilityCatalog(options?)`, `discoverNativeIdeSkills(ide, env?)`, `focusWorkDescription(env?, ide?)`, `runFocusWork(args, options)` | Single-offer `focus_work` ownership (`"rattorney" \| "rizzstructions" \| "none"`), `abilities.json` catalog lookup with the session-scoped native IDE `SKILL.md` fallback when `rizzstructions` is absent/disabled, and session focus execution |
+| `shellCommandWrites(command, isExempt?)` | Judge a shell command the way a shell reads it (quotes, escapes, substitutions, heredocs, redirections): `true` when it creates, changes or deletes something, or runs a program whose effect nobody can see. Every tool that gates writes gets the same answer |
+| `readShellText(command)`, `splitShellCommands(text)`, `shellWords(command)`, `takeRedirections(command)`, `unwrapInvocation(words)` | The parts of that reader: a command without its substitutions and heredocs, its single commands, their words and redirections, and the program behind a wrapper such as `timeout` or `env` |
+| `isWritingTool(tool)`, `isShellTool(tool)`, `mcpServerOf(tool)`, `shellCommandOf(input)` | Recognize a tool that writes a file or runs a command under its name in any IDE, the MCP server of a tool, and the command in the arguments of a call |
 | `installIdePlugin(options?)` | Install the `cmoniq-ide-adapter` plugin slot into detected IDEs without mutating existing IDE settings |
 | `inspectIdePlugins(options?)` | Read-only check of plugin slot status across installed IDEs |
 | `checkClaudeToolSearchEnv(env?)` | Advisory diagnostic warning when `ANTHROPIC_BASE_URL` targets a non-Anthropic endpoint without `ENABLE_TOOL_SEARCH=false` |
@@ -83,7 +86,7 @@ if (result.stdout) process.stdout.write(result.stdout)
 | :--- | :--- |
 | `session.start` | An agent session starts |
 | `prompt` | A prompt reaches the session (carries `origin`: `user`, `program`, or `unknown`; classifies Antigravity wakeups, Codex app-generated suggestions, Claude Code `<task-notification>` envelopes, and headless `ses_taskybara-*` OpenCode batch sessions as `program`) |
-| `tool.before` | The agent is about to invoke a tool (carries the tool name, the path, the command, the arguments of the call, and the working directory of the session) |
+| `tool.before` | The agent is about to invoke a tool (carries the tool name - `mcp__<server>__<tool>` for a tool of an MCP server in every IDE -, the path, the command, the arguments of the call, and the working directory of the session) |
 | `tool.after` | A tool call completed (carries the same fields as `tool.before` plus the result text, and worktree-attributed `changedPaths` when available) |
 | `compaction.before` | The IDE is about to compact context |
 | `compaction.after` | The IDE finished compacting context |
