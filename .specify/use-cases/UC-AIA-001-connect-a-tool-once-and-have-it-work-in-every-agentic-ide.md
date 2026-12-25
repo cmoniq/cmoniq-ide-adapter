@@ -8,8 +8,7 @@ draft_state: ai-generated
 # UC-AIA-001 — Connect a tool once and have it work in every agentic IDE
 
 > **Status:** Partly implemented. The code satisfies the rows SRQ-AIA-001, 002, 003, 006, 007, 008, 009,
-> 015, 016, 017, 018 and 020, and partly satisfies the rows SRQ-AIA-011 and 019; the rows SRQ-AIA-012,
-> 013 and 014 are open.
+> 012, 013, 014, 015, 016, 017, 018, 020 and 021, and partly satisfies the rows SRQ-AIA-011 and 019.
 >
 > **Required by:** [PRQ-AIA-001](../intent/PRQ-AIA-001-the-tools-of-simon-ide-reach-every-agentic-ide-through-one-interface.md)
 

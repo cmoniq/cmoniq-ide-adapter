@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { currentContext } from "@cmoniq/cmoniq-logging"
 import { createAntigravityAdapter } from "../src/adapters/antigravity.js"
+import { createCodexAdapter } from "../src/adapters/codex.js"
 import { runHook } from "../src/runner.js"
 import {
   createLifecycleEventsTool,
@@ -14,6 +15,7 @@ import {
 } from "../src/tools/lifecycle-events-logging.js"
 import { createOpenCodeEventTranslator } from "../src/programs/opencode-events.js"
 import { rotateServerLog } from "../src/programs/opencode-server-log.js"
+import { readCodexPayload } from "./payloads.js"
 import type { Event } from "../src/events.js"
 
 /** A folder of its own for every test, so the tests never touch the log of the machine. */
@@ -48,6 +50,43 @@ test("the tool writes one line per event and names the IDE the event comes from"
   ok(lines[1].includes("ide=claude-code kind=tool.before session_id=ses_2 tool=shell"), lines[1])
   ok(lines[1].includes("path=/work/file.txt command=ls -l"), lines[1])
   ok(lines[2].includes("ide=antigravity kind=prompt session_id=ses_3"), lines[2])
+})
+
+test("the events of Codex reach the log of the lifecycle (SRQ-AIA-007)", async () => {
+  const folder = scratchFolder()
+  const logPath = join(folder, "lifecycle-events.log")
+  const tool = createLifecycleEventsTool({ logPath, activityPath: null })
+
+  // The payload of Codex 0.177.4 that was recorded before a call of the Bash tool.
+  const before = readCodexPayload("0.177.4", "tool-before-bash.json")
+  const after = readCodexPayload("0.177.4", "tool-after-bash.json")
+
+  const adapter = createCodexAdapter()
+  for (const payload of [before, after]) {
+    const translation = adapter.translate(payload)
+    ok(translation.ok, "the payload of Codex carries an event")
+    ok(translation.event, "the payload of Codex carries an event")
+    deepStrictEqual(tool.handle(translation.event), [])
+  }
+
+  const lines = readFileSync(logPath, "utf8").trim().split("\n")
+  deepStrictEqual(lines.length, 2)
+  ok(lines[0].includes("ide=codex kind=tool.before"), lines[0])
+  ok(lines[0].includes("session_id="), lines[0])
+  ok(lines[1].includes("ide=codex kind=tool.after"), lines[1])
+
+  // The same events reach the log through the runner, as the hook of Codex writes them.
+  const runnerLog = join(folder, "runner.log")
+  const runnerTool = createLifecycleEventsTool({ logPath: runnerLog, activityPath: null })
+  await runHook({
+    adapter,
+    tools: [runnerTool],
+    payload: before,
+    // The registry of the machine does not decide what this test writes into its own log.
+    env: { CMONIQ_TOOLS_FILE: join(folder, "cmoniq-tools.json") } as NodeJS.ProcessEnv,
+  })
+  const runnerLine = readFileSync(runnerLog, "utf8").trim()
+  ok(runnerLine.includes("ide=codex kind=tool.before"), runnerLine)
 })
 
 test("an observation is written down with its hook and its numbers (SRQ-AIA-008)", () => {

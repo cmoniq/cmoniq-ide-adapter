@@ -26,6 +26,7 @@ Commands:
 Options:
   --ide <id>   Scope toggle or status to one IDE: ${AGENTIC_IDES.join(", ")}
   --json       Emit machine-readable JSON output
+  --help, -h   Show this usage and exit
 `
 
 const TOOLS_SUBCOMMANDS = new Set(["status", "enable", "disable"])

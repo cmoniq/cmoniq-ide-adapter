@@ -38,3 +38,19 @@ test("the command line runs when it is called through its own path", () => {
   assert.equal(run.status, 0)
   assert.match(run.stdout, /Usage: ide-adapter <settings\|mcp\|tools\|doctor>/)
 })
+
+test("the usage of the command line names the way to ask for help", () => {
+  const run = spawnSync(process.execPath, [CLI_PATH, "--help"], { encoding: "utf8" })
+  assert.equal(run.status, 0)
+  assert.match(run.stdout, /--help/)
+  assert.match(run.stdout, /-h/)
+  assert.match(run.stdout, /ide-adapter/)
+})
+
+test("every group of the command line answers --help with its own usage", () => {
+  for (const group of ["settings", "mcp", "tools", "doctor"]) {
+    const run = spawnSync(process.execPath, [CLI_PATH, group, "--help"], { encoding: "utf8" })
+    assert.equal(run.status, 0, `the group ${group} does not answer --help`)
+    assert.match(run.stdout, /Usage: ide-adapter/, `the group ${group} names no usage`)
+  }
+})

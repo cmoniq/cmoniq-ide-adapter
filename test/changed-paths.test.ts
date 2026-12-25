@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, test } from "node:test"
 
+import { createCodexAdapter } from "../src/adapters/codex.js"
 import {
   changedPathsOfToolCall,
   rememberWorktreeState,
@@ -14,6 +15,7 @@ import {
   worktreeOfSession,
 } from "../src/changed-paths/session-worktree.js"
 import { changedPathsBetween, readWorktreeState } from "../src/changed-paths/worktree-state.js"
+import { runHook } from "../src/runner.js"
 
 const roots: string[] = []
 
@@ -135,4 +137,36 @@ test("a worktree that is not a worktree of git gets no changed path", () => {
   const broken = join(fixture.repository, "broken-worktree")
   mkdirSync(broken)
   deepStrictEqual([...readWorktreeState(broken)], [])
+})
+
+test("SRQ-AIA-011: the paths a tool call of Codex changed reach the tools", async () => {
+  const fixture = createFixture("ses_abc123")
+  const adapter = createCodexAdapter()
+  // The registry of the machine does not decide whether the hook of this test runs.
+  const env = { ...fixture.env, CMONIQ_TOOLS_FILE: join(fixture.repository, "cmoniq-tools.json") }
+
+  // The payload of Codex as it was recorded, with the session and the working directory of the
+  // fixture: Codex names the session of the call and the directory the session works in.
+  const before = {
+    session_id: "ses_abc123",
+    turn_id: "01a27602-d216-7c11-8e56-301cbb148ee7",
+    transcript_path: "/tmp/codex-capture/rollout.jsonl",
+    cwd: fixture.worktree,
+    hook_event_name: "PreToolUse",
+    model: "gpt-6-luna",
+    permission_mode: "default",
+    tool_name: "Bash",
+    tool_input: { command: "echo two > tracked.txt" },
+    tool_use_id: "exec-c837d029-34d3-4f33-9141-3eea828f8f3e",
+  }
+  const after = { ...before, hook_event_name: "PostToolUse", tool_response: { output: "done" } }
+
+  await runHook({ adapter, tools: [], payload: before, env })
+  writeFileSync(join(fixture.worktree, "tracked.txt"), "two\n")
+  const result = await runHook({ adapter, tools: [], payload: after, env })
+
+  const event = result.event
+  equal(event?.kind, "tool.after")
+  deepStrictEqual(event?.kind === "tool.after" ? event.changedPaths : undefined, ["tracked.txt"])
+  equal(event?.ide, "codex")
 })

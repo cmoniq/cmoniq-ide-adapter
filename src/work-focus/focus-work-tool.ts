@@ -14,7 +14,7 @@ export const FOCUS_WORK_TOOL_NAME = "focus_work"
 export const FOCUS_WORK_DESCRIPTION = [
   "Name the abilities the work of this session needs.",
   "Pass a named `profile` from the ability catalog, explicit `abilities` as `<kind>:<id>`",
-  "(`domain:<id>`, `skill:<id>`, `reminder:<id>`, `target:<id>`, `use:<id>`), both combined,",
+  "(`domain:<id>`, `target:<id>`, `use:<id>`, `reminder:<id>`, `skill:<id>`), both combined,",
   "or `none: true` for trivial edits needing no optional craft domain or skill.",
   "Call it before the first edit of an unfocused request or when the work moves on;",
   "the session is handed only what the focus names.",
@@ -157,6 +157,13 @@ export function resolveFocusInput(
     }
   }
 
+  // An explicit `none` names no ability: it is answered before the catalog of the machine is
+  // read, because a session that needs no optional craft domain or skill has nothing to look up
+  // (SRQ-AIA-013).
+  if (isNone) {
+    return { ok: true, abilities: [], requests, isNone: true }
+  }
+
   const catalog: AbilityCatalog | undefined =
     options.validAbilities !== undefined || options.focusProfiles !== undefined
       ? {
@@ -172,10 +179,6 @@ export function resolveFocusInput(
         "The catalog of the abilities is not there: rizzstructions writes it from the registry of the targets. " +
         "Name the abilities that the registry holds, or let rizzstructions publish the catalog first.",
     }
-  }
-
-  if (isNone) {
-    return { ok: true, abilities: [], requests, isNone: true }
   }
 
   let profileAbilities: readonly string[] = []

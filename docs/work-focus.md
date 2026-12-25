@@ -30,7 +30,7 @@ model judge are removed.
 | **rizzdeck** | The source of the instructions of one Cmoniq tool. |
 | **rizzplay** | The compiled, read-only bundle of one tool and one surface (`rattorney.cli.json`, `rattorney.tools-cli.json`). One rizzdeck compiles into a set of rizzplays. Kept as implemented. |
 | **rizz** | One skill or one reminder within rizzstructions, in all its forms (full, brief, nudge). New term. |
-| **ability needed for the work** | `domain:<id>` (a craft domain with all its rizzes), `rizz:<id>` (one rizz), or `skill:<id>` (one native skill of the IDE, when rizzstructions is not there). |
+| **ability needed for the work** | `domain:<id>` (a craft domain with all its rizzes), `target:<id>` (the target scope of a project handbook), `use:<id>` (the use scope of a project handbook), `reminder:<id>` (one reminder of rizzstructions), or `skill:<id>` (one skill, of rizzstructions or a native skill of the IDE of the session). |
 | **focus** | The requests the agent works on now, and the abilities needed for the work that it named for them. A focus without requests holds for the whole session. |
 
 **Naming the domain is the default.** Single rizzes are named only when the agent sees that only a subset of a
@@ -51,11 +51,15 @@ One tool does everything: it starts a request, switches to the next one, and jud
   binds the focus to the currently open request ids automatically.
 - **Validation, visible menu & native IDE skill fallback (`SRQ-AIA-013`):** an unknown profile or
   ability is refused with the valid list, and `focusWorkDescription(env, ide)` dynamically lists
-  available focus profiles, craft domains, or native skills. Through `resolveAbilityCatalog`,
+  available focus profiles, craft domains, or native skills. An explicit `none: true` is answered
+  before the catalog is read, so a session that needs no optional craft domain or skill records
+  an empty focus even when the machine holds no ability catalog. Through `resolveAbilityCatalog`,
   `rizzstructions`'s published `abilities.json` is used while `rizzstructions` is registered and
   enabled in `cmoniq-tools.json`; while `rizzstructions` is unregistered or disabled, `ide-adapter`
-  falls back to discovering native IDE skills (`skill:<id>` via `discoverNativeIdeSkills`) from the
-  session IDE's skill folder (or configured IDEs in `cmoniq-tools.json`).
+  falls back to the native skills (`skill:<id>` via `discoverNativeIdeSkills`) of the agentic IDE
+  of the session - and to nothing else: the published catalog is then the leftover of a tool that
+  is not there, and the skills of the other IDEs of the machine are not the skills of this
+  session.
 
 ### Request by request
 

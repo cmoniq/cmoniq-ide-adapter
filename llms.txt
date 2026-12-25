@@ -13,10 +13,11 @@ Unified hook events, actions, plugin slot management, and agent settings adapter
 - `loadRegisteredIdeTools`, `installIdePlugin`, `inspectIdePlugins`, `checkClaudeToolSearchEnv`: Load enabled `ideHooks` from `~/.config/cmoniq/cmoniq-tools.json`, manage IDE plugin slots, and check Claude Code non-Anthropic `ToolSearch` env diagnostics.
 - `isRuntimeToggleEnabled`, `readCachedCmoniqToolsRegistry`: Live mtime-cached runtime off-switch (`CMONIQ_DISABLED=1`, global `enabled`, per-IDE `ides[ide].enabled`, per-tool `tools[tool].enabled` / `ides[ide]`) evaluated by `runHook`, `dispatchEvent`, and OpenCode built-in bus tools.
 - `resolveCommandSession`, `detectAgenticIde`, `agentSessionOf`, `isAgentEnvironment`, `formatUnknownSessionInstruction`: Cross-IDE session ID and `agenticIde` resolution across OpenCode, Claude Code, Antigravity, and Codex (explicit -> env -> `session/<slug>` worktree -> unknown-session guidance).
-- `focusWorkOwner`, `resolveAbilityCatalog`, `discoverNativeIdeSkills`, `focusWorkDescription`, `runFocusWork`: Single-offer `focus_work` ownership (`"rattorney" | "rizzstructions" | "none"`) and native IDE skill fallback when `rizzstructions` is unregistered or disabled.
+- `focusWorkOwner`, `resolveAbilityCatalog`, `discoverNativeIdeSkills`, `focusWorkDescription`, `runFocusWork`: Single-offer `focus_work` ownership (`"rattorney" | "rizzstructions" | "none"`) and the session-scoped native IDE skill fallback when `rizzstructions` is unregistered or disabled.
 - `createTelemetryUsageTool`, `isSuccessfulPrCreateCommand`: Built-in fail-open local usage-state tool (`tool.before`/`tool.after` `inFlightCommandAt`, human prompt returns, `session.end` calibration, and `pr_create` check-in `attach` on IDEs carrying `attach`, silent on Antigravity).
 
 ## CLI commands
+- `ide-adapter --help` (or `-h`): Show the usage of the command line; every group answers `--help` with its own usage.
 - `ide-adapter settings plan`: Show tool and personal permission proposals with per-IDE translations.
 - `ide-adapter settings approve`: Write the approved permission lock and merge into Antigravity, Claude Code, and Codex.
 - `ide-adapter settings status`: Report pending proposals and drift between the lock and IDE settings files.

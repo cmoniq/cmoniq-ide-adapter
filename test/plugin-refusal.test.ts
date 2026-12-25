@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { hookScript } from "../src/plugin-slot/slot-content.js"
 
 /** The entry points of the plugin: the program of OpenCode and the hook of every IDE. */
 const ENTRYPOINTS = [
@@ -109,6 +110,55 @@ test("the hook of every IDE names the reason on stderr and lets the session go o
       `hook-errors.log for ${entry.ide} carries the failure detail`,
     )
   }
+})
+
+/**
+ * The hook of the plugin slot of Codex, in a folder where the build of the interface is not there.
+ *
+ * The slot of Codex names the build of the interface it wires, so a slot that names a build that
+ * is not there is the case of the requirement: the plugin cannot load the interface of the
+ * package.
+ */
+function stageCodexHook(): { root: string; script: string; missing: string } {
+  const root = mkdtempSync(join(tmpdir(), "ide-adapter-refusal-codex-"))
+  const script = join(root, "plugins", "cmoniq-ide-adapter", "bin", "agentic-ide-hook.mjs")
+  const missing = join(root, "dist", "src", "index.js")
+  mkdirSync(dirname(script), { recursive: true })
+  writeFileSync(script, hookScript(pathToFileURL(missing).href, "createCodexAdapter"))
+  return { root, script, missing }
+}
+
+test("the hook of Codex lets the session go on and names the reason on stderr (SRQ-AIA-010)", () => {
+  const { root, script, missing } = stageCodexHook()
+  const stateHome = join(root, "state")
+  const run = spawnSync(process.execPath, [script], {
+    encoding: "utf8",
+    input: JSON.stringify({ hook_event_name: "SessionStart", session_id: "s1", cwd: root, source: "startup" }),
+    env: {
+      ...process.env,
+      PATH: root,
+      HOME: root,
+      CMONIQ_TOOLS_FILE: join(root, "cmoniq-tools.json"),
+      XDG_STATE_HOME: stateHome,
+      // The warm daemon is off: the hook of the slot answers cold, as it does without a daemon.
+      CMONIQ_HOOK_DAEMON: "off",
+    },
+  })
+
+  assert.equal(run.status, 0, "the hook of Codex does not fail open")
+  assert.equal(run.stdout.trim(), "", "the hook of Codex writes on stdout")
+  assert.ok(
+    run.stderr.includes("WARNING: the hook of the interface plugin could not answer"),
+    `the hook of Codex keeps the reason to itself: ${run.stderr}`,
+  )
+  assert.ok(run.stderr.includes(missing), `the hook of Codex does not name the build it looked for: ${run.stderr}`)
+
+  const logFile = join(stateHome, "cmon-logging", "agentic-ide-hook", "hook-errors.log")
+  assert.equal(existsSync(logFile), true, "the hook of Codex writes hook-errors.log")
+  assert.ok(
+    readFileSync(logFile, "utf8").includes(missing),
+    "hook-errors.log of Codex carries the build it looked for",
+  )
 })
 
 /** Runs the hook of Claude Code from a folder without a build, as a marketplace delivers it. */

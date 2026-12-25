@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { cmoniqToolsPath, readCmoniqToolsRegistry } from "@cmoniq/cmoniq-config"
 import { detectAgenticIde } from "../agent-session.js"
-import { AGENTIC_IDES, type AgenticIde } from "../events.js"
+import type { AgenticIde } from "../events.js"
 import { skillAreaDir, skillFilePath } from "../skills/skill-area.js"
 import { readAbilityCatalogWithProfiles, type AbilityCatalog } from "./ability-catalog.js"
 
@@ -70,25 +70,17 @@ export function discoverNativeIdeSkills(
   }
 }
 
-function configuredRegistryIdes(env: NodeJS.ProcessEnv): AgenticIde[] {
-  try {
-    const registry = readCmoniqToolsRegistry(cmoniqToolsPath(env))
-    if (!registry.ides) return []
-    return AGENTIC_IDES.filter((ide) => Boolean(registry.ides?.[ide]))
-  } catch {
-    return []
-  }
-}
-
 /**
- * Resolve the effective ability catalog for `focus_work` (SRQ-AIA-013):
+ * Resolve the effective ability catalog for `focus_work` (SRQ-AIA-013).
  *
  * - While `rizzstructions` is registered and enabled in `cmoniq-tools.json`, return the
  *   rizzstructions-published catalog (`abilities.json`).
- * - While `rizzstructions` is not registered or disabled, fall back to native skills of the
- *   session's agentic IDE (or configured IDEs in `cmoniq-tools.json`).
- * - When no `cmoniq-tools.json` exists on disk and no native IDE skills were found, fall back to
- *   `abilities.json` if present (preserving isolated unit tests without a tools registry).
+ * - While `rizzstructions` is not registered or not enabled, the valid abilities are the native
+ *   skills of the agentic IDE of the session (`skill:<id>`). The published catalog is then the
+ *   leftover of a tool that is not there, and a catalog of leftovers names abilities that do not
+ *   exist; the skills of the other IDEs of the machine are not the skills of this session either.
+ * - Without an agentic IDE of the session there is no catalog: the caller then knows no ability
+ *   that it may name.
  */
 export function resolveAbilityCatalog(
   options: { readonly env?: NodeJS.ProcessEnv; readonly ide?: AgenticIde } = {},
@@ -98,29 +90,7 @@ export function resolveAbilityCatalog(
     return readAbilityCatalogWithProfiles(env)
   }
 
-  const registryExists = existsSync(cmoniqToolsPath(env))
   const ide = options.ide ?? detectAgenticIde(env, { probeProcessTree: false })
-  if (ide) {
-    const nativeSkills = discoverNativeIdeSkills(ide, env)
-    if (nativeSkills.length > 0) {
-      return { abilities: nativeSkills, focusProfiles: {} }
-    }
-    if (registryExists) {
-      return { abilities: [], focusProfiles: {} }
-    }
-  }
-
-  if (registryExists) {
-    const ides = configuredRegistryIdes(env)
-    const collected = new Set<string>()
-    for (const candidate of ides) {
-      for (const skill of discoverNativeIdeSkills(candidate, env)) collected.add(skill)
-    }
-    if (collected.size > 0) {
-      return { abilities: [...collected].sort(), focusProfiles: {} }
-    }
-    return undefined
-  }
-
-  return readAbilityCatalogWithProfiles(env)
+  if (ide === undefined) return undefined
+  return { abilities: discoverNativeIdeSkills(ide, env), focusProfiles: {} }
 }

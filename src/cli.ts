@@ -34,17 +34,7 @@ import { checkClaudeToolSearchEnv } from "./mcp/check-claude-tool-search.js"
 import { runMcpCli } from "./mcp/cli-mcp.js"
 import { inspectIdePlugins } from "./plugin-slot/inspect-ide-plugins.js"
 import { runToolsCli } from "./tools-cli.js"
-
-/** The usage of the command line. */
-const USAGE = `Usage: ide-adapter <settings|mcp|tools|doctor> [command] [options]
-       ide-adapter --version | -V
-
-Groups:
-  settings   plan | approve | status | adopt   Manage IDE agent permissions
-  mcp        plan | wire | unwire | status     Manage opt-in Cmoniq MCP server wiring
-  tools      status | enable | disable         Toggle Cmoniq tools globally or per IDE
-  doctor     [--json]                          Inspect IDE plugin slots and environment diagnostics
-`
+import { IDE_ADAPTER_USAGE } from "./usage.js"
 
 const SETTINGS_SUBCOMMANDS = new Set(["plan", "approve", "status", "adopt"])
 
@@ -64,11 +54,14 @@ function packageVersion(): string {
   return typeof parsed.version === "string" && parsed.version.trim() !== "" ? parsed.version.trim() : "0.0.0"
 }
 
+/** The usage of the group `doctor`. */
+const DOCTOR_USAGE = "Usage: ide-adapter doctor [--json] [--help | -h]\n"
+
 /** Run the command line; prints usage/version and exits 0 on --help/--version, exits 1 on unknown commands. */
 export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): number {
   const [command, subcommand, ...rest] = argv
   if (isHelpFlag(command)) {
-    process.stdout.write(USAGE)
+    process.stdout.write(IDE_ADAPTER_USAGE)
     return 0
   }
   if (isVersionFlag(command)) {
@@ -85,19 +78,19 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
     return doctorCommand(argv.slice(1), env)
   }
   if (command !== "settings") {
-    process.stderr.write(USAGE)
+    process.stderr.write(IDE_ADAPTER_USAGE)
     return 1
   }
   if (isHelpFlag(subcommand)) {
-    process.stdout.write(USAGE)
+    process.stdout.write(IDE_ADAPTER_USAGE)
     return 0
   }
   if (subcommand === undefined || !SETTINGS_SUBCOMMANDS.has(subcommand)) {
-    process.stderr.write(USAGE)
+    process.stderr.write(IDE_ADAPTER_USAGE)
     return 1
   }
   if (rest.some((arg) => isHelpFlag(arg))) {
-    process.stdout.write(USAGE)
+    process.stdout.write(IDE_ADAPTER_USAGE)
     return 0
   }
   switch (subcommand) {
@@ -110,7 +103,7 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
     case "adopt":
       return adoptCommand(env)
     default:
-      process.stderr.write(USAGE)
+      process.stderr.write(IDE_ADAPTER_USAGE)
       return 1
   }
 }
@@ -217,14 +210,14 @@ function doctorCommand(argv: readonly string[], env: NodeJS.ProcessEnv): number 
   let json = false
   for (const arg of argv) {
     if (isHelpFlag(arg)) {
-      process.stdout.write("Usage: ide-adapter doctor [--json]\n")
+      process.stdout.write(DOCTOR_USAGE)
       return 0
     }
     if (arg === "--json") {
       json = true
       continue
     }
-    process.stderr.write(`ERROR: Unknown option "${arg}" for ide-adapter doctor.\nUsage: ide-adapter doctor [--json]\n`)
+    process.stderr.write(`ERROR: Unknown option "${arg}" for ide-adapter doctor.\n${DOCTOR_USAGE}`)
     return 1
   }
 

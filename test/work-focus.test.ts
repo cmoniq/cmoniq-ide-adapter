@@ -25,6 +25,50 @@ function stateDir(): string {
   return mkdtempSync(join(tmpdir(), "work-focus-"))
 }
 
+/**
+ * The environment of a test that reads the catalog of rizzstructions.
+ *
+ * The registry of the machine decides which catalog the resolver reads, so the test names a
+ * registry of its own: a test that reads the catalog of rizzstructions without naming the
+ * registry reads the catalog of the machine that runs the test, and the machine is not the test.
+ */
+function rizzstructionsEnv(): { readonly env: NodeJS.ProcessEnv; readonly dir: string } {
+  const dir = mkdtempSync(join(tmpdir(), "work-focus-registry-"))
+  const registryPath = join(dir, "cmoniq-tools.json")
+  writeFileSync(
+    registryPath,
+    JSON.stringify({
+      version: 1,
+      tools: { rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions", enabled: true } },
+    }),
+  )
+  return {
+    dir,
+    env: {
+      CMONIQ_WORK_FOCUS_STATE_DIR: join(dir, "work-focus"),
+      CMONIQ_TOOLS_FILE: registryPath,
+    } as NodeJS.ProcessEnv,
+  }
+}
+
+/**
+ * The environment of a test that must not read the catalog of rizzstructions.
+ *
+ * The registry names a file that is not there, so the resolver cannot find rizzstructions on
+ * this machine either.
+ */
+function withoutRizzstructionsEnv(): { readonly env: NodeJS.ProcessEnv; readonly dir: string } {
+  const dir = mkdtempSync(join(tmpdir(), "work-focus-no-registry-"))
+  return {
+    dir,
+    env: {
+      CMONIQ_WORK_FOCUS_STATE_DIR: join(dir, "work-focus"),
+      CMONIQ_TOOLS_FILE: join(dir, "cmoniq-tools.json"),
+      HOME: join(dir, "home"),
+    } as NodeJS.ProcessEnv,
+  }
+}
+
 test("an ability names its kind", () => {
   assert.deepEqual(parseAbility("domain:general-development"), {
     kind: "domain",
@@ -127,7 +171,7 @@ test("the catalog stores and reads focusProfiles alongside abilities", () => {
 })
 
 test("the tool reads the catalog of the machine", () => {
-  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  const { env } = rizzstructionsEnv()
   writeAbilityCatalog(["domain:general-development"], env)
   const outcome = runFocusWork({ abilities: ["domain:general-development"] }, { session: "ses-6", env })
   assert.equal(outcome.ok, true)
@@ -135,7 +179,7 @@ test("the tool reads the catalog of the machine", () => {
 })
 
 test("the tool refuses a name that the catalog does not hold", () => {
-  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  const { env } = rizzstructionsEnv()
   writeAbilityCatalog(["domain:general-development"], env)
   const outcome = runFocusWork({ abilities: ["domain:made-up"] }, { session: "ses-7", env })
   assert.equal(outcome.ok, false)
@@ -144,7 +188,7 @@ test("the tool refuses a name that the catalog does not hold", () => {
 })
 
 test("the tool refuses every name when the machine has no catalog", () => {
-  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  const { env } = withoutRizzstructionsEnv()
   const outcome = runFocusWork({ abilities: ["domain:general-development"] }, { session: "ses-8", env })
   assert.equal(outcome.ok, false)
   assert.match(outcome.text, /catalog/)
@@ -152,7 +196,7 @@ test("the tool refuses every name when the machine has no catalog", () => {
 })
 
 test("the tool resolves a named profile and combines additional abilities without duplicates", () => {
-  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  const { env } = rizzstructionsEnv()
   writeAbilityCatalog(
     ["domain:general-development", "domain:testing-and-reliability", "skill:implement-features"],
     env,
@@ -176,7 +220,7 @@ test("the tool resolves a named profile and combines additional abilities withou
 })
 
 test("the tool refuses an unknown profile and lists valid focus profiles", () => {
-  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  const { env } = rizzstructionsEnv()
   writeAbilityCatalog(["skill:explore-and-archive"], env, { explore: ["skill:explore-and-archive"] })
   const outcome = runFocusWork({ profile: "made-up" }, { session: "ses-10", env })
   assert.equal(outcome.ok, false)
@@ -186,7 +230,7 @@ test("the tool refuses an unknown profile and lists valid focus profiles", () =>
 })
 
 test("the tool accepts explicit none as an empty ability list and refuses combining none with profile or abilities", () => {
-  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  const { env } = rizzstructionsEnv()
   writeAbilityCatalog(["domain:general-development"], env, { dev: ["domain:general-development"] })
 
   const combined = runFocusWork({ none: true, profile: "dev" }, { session: "ses-11", env })
@@ -203,7 +247,7 @@ test("the tool accepts explicit none as an empty ability list and refuses combin
 })
 
 test("focusWorkDescription and formatFocusMenu surface available profiles and craft domains", () => {
-  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  const { env } = rizzstructionsEnv()
   assert.doesNotMatch(focusWorkDescription(env), /Focus profiles:/)
   writeAbilityCatalog(
     ["domain:technical-writing", "domain:general-development", "skill:docusaurus"],
@@ -295,6 +339,97 @@ test("SRQ-AIA-013: focus_work falls back to native IDE skills when rizzstruction
     )
     assert.deepEqual(resolveAbilityCatalog({ env }), {
       abilities: ["domain:stale-rizz"],
+      focusProfiles: {},
+    })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("SRQ-AIA-013: an explicit none is recorded even when the machine holds no ability catalog", () => {
+  const { env, dir } = withoutRizzstructionsEnv()
+  try {
+    // No catalog on disk and no registry: the machine holds no ability to name.
+    const outcome = runFocusWork({ none: true, requests: ["req-trivial"] }, { session: "ses-none", env })
+    assert.equal(outcome.ok, true, outcome.text)
+    assert.match(outcome.text, /none/)
+    const focus = readFocus("ses-none", env)
+    assert.deepEqual(focus?.abilities, [])
+    assert.deepEqual(focus?.requests, ["req-trivial"])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("SRQ-AIA-013: a missing cmoniq-tools.json falls back to the native skills of the session IDE", () => {
+  const { env, dir } = withoutRizzstructionsEnv()
+  try {
+    const home = join(dir, "home")
+    // The skills of the session IDE (Claude Code) and the skills of another IDE (Codex).
+    mkdirSync(join(home, ".claude", "skills", "custom-review"), { recursive: true })
+    writeFileSync(join(home, ".claude", "skills", "custom-review", "SKILL.md"), "# custom-review\n")
+    mkdirSync(join(home, ".agents", "skills", "codex-only"), { recursive: true })
+    writeFileSync(join(home, ".agents", "skills", "codex-only", "SKILL.md"), "# codex-only\n")
+    const sessionEnv = { ...env, HOME: home, CLAUDE_CODE_SESSION_ID: "ses-cc" } as NodeJS.ProcessEnv
+
+    // The catalog of rizzstructions is the leftover of a tool that is not there: it is not read.
+    writeAbilityCatalog(["domain:stale-rizz"], sessionEnv)
+
+    assert.deepEqual(resolveAbilityCatalog({ env: sessionEnv }), {
+      abilities: ["skill:custom-review"],
+      focusProfiles: {},
+    })
+    assert.equal(
+      resolveAbilityCatalog({ env: sessionEnv })?.abilities.includes("domain:stale-rizz"),
+      false,
+      "the catalog of rizzstructions is read while rizzstructions is not registered",
+    )
+    assert.match(focusWorkDescription(sessionEnv), /Abilities: skill:custom-review\./)
+
+    const ok = runFocusWork({ abilities: ["skill:custom-review"] }, { session: "ses-cc", env: sessionEnv })
+    assert.equal(ok.ok, true, ok.text)
+    assert.deepEqual(readFocus("ses-cc", sessionEnv)?.abilities, ["skill:custom-review"])
+
+    const stale = runFocusWork({ abilities: ["domain:stale-rizz"] }, { session: "ses-cc", env: sessionEnv })
+    assert.equal(stale.ok, false)
+    assert.match(stale.text, /skill:custom-review/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("SRQ-AIA-013: the fallback names the skills of the session IDE and not those of the other IDEs", () => {
+  const { env, dir } = withoutRizzstructionsEnv()
+  try {
+    const home = join(dir, "home")
+    const registryPath = join(dir, "cmoniq-tools.json")
+    // The registry names the IDEs of the machine: the session of this test runs in Claude Code.
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: { rattorney: { package: "@cmoniq/cmoniq-rattorney" } },
+        ides: { "claude-code": { enabled: true }, codex: { enabled: true } },
+      }),
+    )
+    mkdirSync(join(home, ".claude", "skills", "cc-only"), { recursive: true })
+    writeFileSync(join(home, ".claude", "skills", "cc-only", "SKILL.md"), "# cc-only\n")
+    mkdirSync(join(home, ".agents", "skills", "codex-only"), { recursive: true })
+    writeFileSync(join(home, ".agents", "skills", "codex-only", "SKILL.md"), "# codex-only\n")
+    const sessionEnv = {
+      ...env,
+      HOME: home,
+      CMONIQ_TOOLS_FILE: registryPath,
+      CLAUDE_CODE_SESSION_ID: "ses-cc",
+    } as NodeJS.ProcessEnv
+
+    assert.deepEqual(resolveAbilityCatalog({ env: sessionEnv }), {
+      abilities: ["skill:cc-only"],
+      focusProfiles: {},
+    })
+    // The IDE of the session decides, also when the caller names it.
+    assert.deepEqual(resolveAbilityCatalog({ env: sessionEnv, ide: "codex" }), {
+      abilities: ["skill:codex-only"],
       focusProfiles: {},
     })
   } finally {

@@ -4,8 +4,8 @@
  * An ability is one thing the work of a session needs: a craft domain with all its rizzes, one
  * rizz (a skill or a reminder), the develop scope of a project handbook or the use scope of a
  * project handbook. The id of an ability names its kind, so that a reader knows what it holds
- * without knowing the registry: `domain:general-development`, `skill:implement-features`,
- * `target:my-app`, `use:my-app`.
+ * without knowing the registry: `domain:general-development`, `target:my-app`, `use:my-app`,
+ * `reminder:simplicity-first`, `skill:implement-features`.
  */
 
 /** The kinds of ability a focus can name. */

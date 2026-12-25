@@ -37,6 +37,7 @@ Options:
   --tool <name>     Scope to a single registered Cmoniq tool
   --dry-run         Preview wire/unwire changes without modifying files
   --json            Emit machine-readable JSON output
+  --help, -h        Show this usage and exit
 `
 
 const MCP_SUBCOMMANDS = new Set(["plan", "wire", "unwire", "status"])
