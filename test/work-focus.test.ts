@@ -103,6 +103,7 @@ test("the tool refuses a name that does not exist", () => {
   )
   assert.equal(outcome.ok, false)
   assert.match(outcome.text, /domain:made-up/)
+  assert.match(outcome.text, /The abilities that exist: domain:general-development/)
   assert.equal(readFocus("ses-2", env), undefined)
 })
 
@@ -265,7 +266,9 @@ test("focusWorkDescription and formatFocusMenu surface available profiles and cr
 })
 
 test("SRQ-AIA-013: the description of focus_work names every project handbook of the catalog and no usage manual", () => {
-  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir() } as NodeJS.ProcessEnv
+  // The catalog of this test is the one of rizzstructions: the registry of the machine that runs
+  // the test must not decide which catalog the description reads.
+  const { env } = rizzstructionsEnv()
   const available = (abilities: readonly string[]): string => {
     writeAbilityCatalog(abilities, env)
     return focusWorkDescription(env).split(" Available — ")[1]
@@ -409,6 +412,30 @@ test("SRQ-AIA-013: a missing cmoniq-tools.json falls back to the native skills o
     const stale = runFocusWork({ abilities: ["domain:stale-rizz"] }, { session: "ses-cc", env: sessionEnv })
     assert.equal(stale.ok, false)
     assert.match(stale.text, /skill:custom-review/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("SRQ-AIA-013: the refusal of an unknown ability names the way out when the catalog holds no ability", () => {
+  const { env, dir } = withoutRizzstructionsEnv()
+  try {
+    const home = join(dir, "home")
+    // The session IDE holds no native skill: the catalog of the session is empty.
+    const sessionEnv = { ...env, HOME: home, CLAUDE_CODE_SESSION_ID: "ses-cc" } as NodeJS.ProcessEnv
+    assert.deepEqual(resolveAbilityCatalog({ env: sessionEnv }), { abilities: [], focusProfiles: {} })
+
+    const outcome = runFocusWork({ abilities: ["skill:made-up"] }, { session: "ses-empty", env: sessionEnv })
+    assert.equal(outcome.ok, false)
+    assert.match(outcome.text, /skill:made-up/)
+    assert.match(outcome.text, /none: true/)
+    assert.doesNotMatch(
+      outcome.text,
+      /The abilities that exist:/,
+      "the refusal names a list of the abilities that exist, and the list is empty",
+    )
+    assert.doesNotMatch(outcome.text, /exist:\s*\./, "the refusal holds a trailing empty list")
+    assert.equal(readFocus("ses-empty", sessionEnv), undefined)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

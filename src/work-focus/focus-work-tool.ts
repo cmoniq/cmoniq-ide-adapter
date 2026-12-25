@@ -200,9 +200,15 @@ export function resolveFocusInput(
   const combined = [...new Set([...profileAbilities, ...named])]
   const unknown = unknownAbilities(combined, catalog.abilities)
   if (unknown.length > 0) {
+    // A catalog that holds no ability at all names no list: the session of an agentic IDE
+    // without native skills has nothing to choose from, and the way out is the empty focus.
+    const existing =
+      catalog.abilities.length > 0
+        ? `The abilities that exist: ${catalog.abilities.join(", ")}.`
+        : "The catalog of this session holds no ability: pass `none: true` for work that needs no optional craft domain or skill."
     return {
       ok: false,
-      text: `These abilities do not exist: ${unknown.join(", ")}. The abilities that exist: ${catalog.abilities.join(", ")}.`,
+      text: `These abilities do not exist: ${unknown.join(", ")}. ${existing}`,
     }
   }
 

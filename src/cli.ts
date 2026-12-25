@@ -57,6 +57,19 @@ function packageVersion(): string {
 /** The usage of the group `doctor`. */
 const DOCTOR_USAGE = "Usage: ide-adapter doctor [--json] [--help | -h]\n"
 
+/** The usage of the group `settings`. */
+const SETTINGS_USAGE = `Usage: ide-adapter settings <plan|approve|status|adopt> [options]
+
+Commands:
+  plan     Show the permission proposals of the tools and the personal file (read-only)
+  approve  Write the lock of the approved entries and merge it into the IDE files
+  status   Report the pending proposals and the drift of every IDE
+  adopt    Remove the grants of Antigravity that an approved rule already covers
+
+Options:
+  --help, -h   Show this usage and exit
+`
+
 /** Run the command line; prints usage/version and exits 0 on --help/--version, exits 1 on unknown commands. */
 export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): number {
   const [command, subcommand, ...rest] = argv
@@ -82,15 +95,21 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
     return 1
   }
   if (isHelpFlag(subcommand)) {
-    process.stdout.write(IDE_ADAPTER_USAGE)
+    process.stdout.write(SETTINGS_USAGE)
     return 0
   }
-  if (subcommand === undefined || !SETTINGS_SUBCOMMANDS.has(subcommand)) {
-    process.stderr.write(IDE_ADAPTER_USAGE)
+  if (subcommand === undefined) {
+    process.stdout.write(SETTINGS_USAGE)
+    return 0
+  }
+  if (!SETTINGS_SUBCOMMANDS.has(subcommand)) {
+    process.stderr.write(
+      `ERROR: Unknown settings subcommand "${subcommand}". Expected one of: ${[...SETTINGS_SUBCOMMANDS].join(", ")}.\n${SETTINGS_USAGE}`,
+    )
     return 1
   }
   if (rest.some((arg) => isHelpFlag(arg))) {
-    process.stdout.write(IDE_ADAPTER_USAGE)
+    process.stdout.write(SETTINGS_USAGE)
     return 0
   }
   switch (subcommand) {
@@ -103,7 +122,7 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
     case "adopt":
       return adoptCommand(env)
     default:
-      process.stderr.write(IDE_ADAPTER_USAGE)
+      process.stderr.write(SETTINGS_USAGE)
       return 1
   }
 }
