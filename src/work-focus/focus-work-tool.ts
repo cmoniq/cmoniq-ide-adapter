@@ -4,7 +4,7 @@ import {
   type FocusProfiles,
 } from "./ability-catalog.js"
 import { unknownAbilities } from "./abilities.js"
-import { writeFocus, type WorkFocus } from "./focus-store.js"
+import { readFocus, writeFocus, type WorkFocus } from "./focus-store.js"
 import { resolveAbilityCatalog } from "./native-skills.js"
 
 /** The name of the tool that names what the work of a session needs. */
@@ -40,7 +40,7 @@ export const FOCUS_WORK_ARGUMENT_SCHEMA = {
     requests: {
       type: "array",
       items: { type: "string" },
-      description: "Optional ids of the requests the work serves now.",
+      description: "Optional ids of the requests the work serves now. Ids alone name the current request and keep the abilities.",
     },
   },
   required: [] as readonly string[],
@@ -63,6 +63,8 @@ export interface FocusWorkOptions {
   readonly ide?: AgenticIde
   /** The environment the state directory is taken from. */
   readonly env?: NodeJS.ProcessEnv
+  /** The recorded focus of the session: a call that names only requests keeps its abilities. */
+  readonly recorded?: WorkFocus
   /** The clock, so that a test can hold the time still. */
   readonly now?: () => number
 }
@@ -125,7 +127,7 @@ export function focusWorkDescription(
 /** Validate and resolve `profile`, `abilities`, `none`, and `requests` without persisting. */
 export function resolveFocusInput(
   args: unknown,
-  options: Pick<FocusWorkOptions, "validAbilities" | "focusProfiles" | "ide" | "env"> = {},
+  options: Pick<FocusWorkOptions, "validAbilities" | "focusProfiles" | "ide" | "env" | "recorded"> = {},
 ): FocusInputResolution {
   const record =
     typeof args === "object" && args !== null && !Array.isArray(args)
@@ -154,6 +156,10 @@ export function resolveFocusInput(
     }
   }
   if (!isNone && profile === undefined && named.length === 0) {
+    if (requests.length > 0 && options.recorded) {
+      const { abilities } = options.recorded
+      return { ok: true, abilities, requests, isNone: abilities.length === 0 }
+    }
     return {
       ok: false,
       text: "The tool needs `profile`, `abilities` (each as `<kind>:<id>`), or `none: true`.",
@@ -222,7 +228,7 @@ export function resolveFocusInput(
  * can recover cleanly.
  */
 export function runFocusWork(args: unknown, options: FocusWorkOptions): FocusWorkOutcome {
-  const resolved = resolveFocusInput(args, options)
+  const resolved = resolveFocusInput(args, { ...options, recorded: readFocus(options.session, options.env) })
   if (!resolved.ok) return { ok: false, text: resolved.text }
   const focus: WorkFocus = {
     requests: resolved.requests,

@@ -49,6 +49,10 @@ One tool does everything: it starts a request, switches to the next one, and jud
   validating atomically before saving and binding the resolved focus to the raised request ids.
 - **Auto-binding:** when `focus_work` omits `requests` while the session holds open requests, `rattorney`
   binds the focus to the currently open request ids automatically.
+- **The current request:** `focus_work` with `requests` alone names the request the agent works on now and
+  keeps the abilities of the focus. `rattorney` refuses an id that is no open request of the session, asks
+  for the current request while several are open and none is named, and moves the focus to the rest of the
+  message once the named requests are validated (`SRQ-RAT-192`). The list of active requests marks it.
 - **Validation, visible menu & native IDE skill fallback (`SRQ-AIA-013`):** an unknown profile or
   ability is refused with the valid list, and `focusWorkDescription(env, ide)` dynamically lists
   available project handbooks, focus profiles, craft domains, or native skills. A project is a

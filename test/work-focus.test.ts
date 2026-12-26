@@ -541,3 +541,25 @@ test("SRQ-AIA-014: focusWorkOwner selects rattorney, rizzstructions, or none acr
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("a call that names only requests keeps the abilities of the focus, and needs one", () => {
+  const { env, dir } = rizzstructionsEnv()
+  try {
+    const call = (args: unknown) => runFocusWork(args, { session: "ses-requests-only", validAbilities: ["skill:a"], env })
+    assert.match(call({ requests: ["r1"] }).text, /needs `profile`/)
+    assert.equal(readFocus("ses-requests-only", env), undefined)
+
+    assert.ok(call({ abilities: ["skill:a"], requests: ["r1", "r2"] }).ok)
+    const moved = call({ requests: ["r2"] })
+    assert.ok(moved.ok, moved.text)
+    assert.match(moved.text, /skill:a/)
+    assert.deepEqual(readFocus("ses-requests-only", env)?.requests, ["r2"])
+    assert.deepEqual(readFocus("ses-requests-only", env)?.abilities, ["skill:a"])
+    assert.ok(!call({}).ok)
+
+    assert.ok(call({ none: true }).ok)
+    assert.match(call({ requests: ["r1"] }).text, /none/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
