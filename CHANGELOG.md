@@ -2,14 +2,16 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
-## Unreleased
+## 0.11.0 - 2026-12-26
 
 ### Added
 
 - Add `allowToolPermissions`, `withdrawToolPermissions` and `hasToolPermissions`, so a tool that sets itself up handles its own permissions and no others.
+- Let `focus_work` change the current requests by their ids alone and keep the abilities of the focus.
 
 ### Fixed
 
+- Count a command as a write when the text of `env -S` writes, or when a `git -c` setting or a git setting in the environment runs an unknown program.
 - Find the settings of Claude Code, Codex and Antigravity when `HOME` is not set, as usual on Windows.
 
 ## 0.10.0 - 2026-12-26

@@ -99,7 +99,7 @@ Compactions, reads, searches, and long refactors on the same focused request do 
   a command the way a shell does. A program whose effect nobody can see (`python3 build.py`) counts as a write,
   and so does the command in the text of `env -S` (`env -S "rm x"`) and the program in a setting of `git -c`
   (`git -c core.fsmonitor=myhook status`). The two gates answer the same for the same command, apart from the
-  commands each of them exempts; `test/shell-command-tool-agreement.test.ts` holds them to that.
+  commands each of them exempts.
 
 ## Delivery and release
 
