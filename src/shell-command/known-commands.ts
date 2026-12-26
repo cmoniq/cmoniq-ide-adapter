@@ -75,6 +75,37 @@ export const GIT_GLOBAL_FLAGS_WITH_VALUE = new Set([
   "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env",
 ])
 
+/**
+ * The settings of git that name a program.
+ *
+ * git runs the program such a setting names: the hook of the file-system monitor, the editor
+ * of a commit message, the pager of the output, the filter of a file, the helper of a
+ * credential. The check cannot see into such a program, so a command that carries the setting
+ * writes - unless the program is one the check knows to read.
+ */
+const GIT_PROGRAM_SETTINGS = new Set([
+  "core.fsmonitor", "core.editor", "core.pager", "core.askpass", "core.gitProxy", "core.sshCommand",
+  "sequence.editor", "gpg.program", "diff.external", "merge.tool", "credential.helper",
+  "uploadpack.packObjectsHook",
+])
+
+/** The settings of git that name a program by their shape: the filter of a file, the tool of a diff. */
+const GIT_PROGRAM_SETTING_SHAPES: readonly RegExp[] = [
+  /^gpg\..+\.program$/,
+  /^pager\..+$/,
+  /^filter\..+\.(?:process|clean|smudge)$/,
+  /^difftool\..+\.cmd$/,
+  /^mergetool\..+\.cmd$/,
+  /^diff\..+\.command$/,
+  /^merge\..+\.driver$/,
+]
+
+/** Whether a setting of git names a program that git runs. */
+export function gitSettingNamesProgram(setting: string): boolean {
+  const key = setting.split("=", 1)[0]
+  return GIT_PROGRAM_SETTINGS.has(key) || GIT_PROGRAM_SETTING_SHAPES.some((shape) => shape.test(key))
+}
+
 /** An assignment at the head of a command, such as `LANG=C`. */
 export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 

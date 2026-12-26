@@ -92,7 +92,10 @@ Compactions, reads, searches, and long refactors on the same focused request do 
   `focus_work` plus the compact profile/domain menu, and logged as `rattorney.focus.refused`.
 - **Without rattorney (`SRQ-RIZ-074`):** rizzstructions refuses a write while the session has no focus.
 - **One answer to "does this command write?":** both gates ask `shellCommandWrites` of ide-adapter, which reads
-  a command the way a shell does. A program whose effect nobody can see (`python3 build.py`) counts as a write.
+  a command the way a shell does. A program whose effect nobody can see (`python3 build.py`) counts as a write,
+  and so does the command in the text of `env -S` (`env -S "rm x"`) and the program in a setting of `git -c`
+  (`git -c core.fsmonitor=myhook status`). The two gates answer the same for the same command, apart from the
+  commands each of them exempts; `test/shell-command-tool-agreement.test.ts` holds them to that.
 
 ## Delivery and release
 

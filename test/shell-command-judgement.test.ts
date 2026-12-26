@@ -58,6 +58,9 @@ test("a command counts by what the shell reads, not by its signs", () => {
     "ls > /dev/null 2>&1",
     "cat <<E\n$(git rev-parse HEAD)\nE",
     "git log --format='%h > %s'",
+    "env -S \"echo hi\"",
+    "git -c core.pager=cat log --oneline -3",
+    "git -c user.name=Simon status",
   ]
   const writes = [
     "echo done>status.txt",
@@ -71,9 +74,35 @@ test("a command counts by what the shell reads, not by its signs", () => {
     "diff <(ls a) <(rm b)",
     'echo "a',
     "unknown-program",
+    "env -S \"rm x\"",
+    "env --split-string=\"rm x\"",
+    "git -c core.fsmonitor=myhook status",
+    "git --config-env=core.fsmonitor=FSM status",
   ]
   assert.deepEqual(reads.filter((command) => shellCommandWrites(command)), [], "expected reads")
   assert.deepEqual(writes.filter((command) => !shellCommandWrites(command)), [], "expected writes")
+})
+
+test("a command in the text of `env -S` and a program in a setting of `git -c` count as writes", () => {
+  // The text of `env -S` holds the command that runs; the check reads it as a shell reads it.
+  assert.equal(shellCommandWrites('env -S "rm x"'), true)
+  assert.equal(shellCommandWrites('env -S "echo hi"'), false)
+  assert.equal(shellCommandWrites('env -S "unknown-program"'), true)
+  // A setting of git that names a program runs that program; only a program the check knows reads.
+  assert.equal(shellCommandWrites("git -c core.fsmonitor=myhook status"), true)
+  assert.equal(shellCommandWrites("git -c core.pager=cat log --oneline -3"), false)
+  assert.equal(shellCommandWrites("git -c user.name=Simon status"), false)
+  assert.equal(shellCommandWrites("git --config-env=core.fsmonitor=FSM status"), true)
+  // The environment of the command sets a setting of git the same way.
+  assert.equal(shellCommandWrites("GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=myhook git status"), true)
+  assert.equal(shellCommandWrites("GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=cat git log"), false)
+  assert.equal(shellCommandWrites("GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=Simon git status"), false)
+})
+
+test("the place of a command in a list does not change its answer", () => {
+  const commands = Array.from({ length: 60 }, (_, i) => `echo ${i}`).join("; ")
+  assert.equal(shellCommandWrites(`${commands}; env -S "echo hi"`), false)
+  assert.equal(shellCommandWrites(`${commands}; env -S "rm x"`), true)
 })
 
 test("the caller names commands that never count, wherever the shell runs them", () => {

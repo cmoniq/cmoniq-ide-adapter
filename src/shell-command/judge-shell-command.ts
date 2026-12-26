@@ -21,6 +21,7 @@ import {
   READ_ONLY_REQCOON,
   WRAPPER_COMMANDS,
   WRAPPER_VALUE_FLAGS,
+  gitSettingNamesProgram,
 } from "./known-commands.js"
 import { innerCommands, readShellText, type ShellText } from "./read-shell-text.js"
 import { shellWords, splitShellCommands } from "./split-shell-parts.js"
@@ -28,6 +29,9 @@ import { takeRedirections } from "./take-redirections.js"
 
 /** Says that commands the shell runs one after another never count for the caller. */
 type Exemption = (commands: readonly string[]) => boolean
+
+/** Deeper than any text of `env -S` or any setting of git that a person writes. */
+const DEEPEST_NESTING = 50
 
 /**
  * Whether a shell command changes something, or runs what nobody can see.
@@ -41,20 +45,29 @@ export function shellCommandWrites(command: string, isExempt: Exemption = () => 
 
 function writes(read: ShellText, isExempt: Exemption): boolean {
   const commands = splitShellCommands(read.text)
-  return innerCommands(read).some((inner) => writes(inner, isExempt)) || (!isExempt(commands) && commands.some(commandWrites))
+  const inner = innerCommands(read).some((one) => writes(one, isExempt))
+  return inner || (!isExempt(commands) && commands.some((command) => commandWrites(command)))
 }
 
 /** Whether one command writes, by its name, its arguments and its redirections. */
-export function commandWrites(command: string): boolean {
+export function commandWrites(command: string, depth = 0): boolean {
   const taken = takeRedirections(command)
   // A redirection of a form nobody knows here may write a file.
   if (!taken || taken.targets.some((target) => target !== "/dev/null")) return true
-  const invocation = unwrapInvocation(shellWords(taken.command))
+  const words = shellWords(taken.command)
+  // A setting of git in the environment of the command runs a program, as a setting on the
+  // command does.
+  if (gitEnvironmentRunsProgram(words, depth)) return true
+  const invocation = unwrapInvocation(words)
   if (!invocation) return false
+  // `env -S` runs the command of its text; the text is read as a shell reads it.
+  if (invocation.split !== undefined) {
+    return depth >= DEEPEST_NESTING || commandWrites(invocation.split, depth + 1)
+  }
   const { name, args } = invocation
   if (name === "command") return false
   if (KNOWN_WRITE_COMMANDS.has(name)) return true
-  if (name === "git") return gitWrites(args)
+  if (name === "git") return gitWrites(args, depth)
   if (name === "rattorney") return rattorneyWrites(args)
   if (name === "reqcoon") return reqcoonWrites(args)
   if (name === "sed") return sedWrites(args)
@@ -72,6 +85,13 @@ export interface Invocation {
   name: string
   /** The arguments of the command, without the name. */
   args: string[]
+  /** The text of `env -S`, when the wrapper runs the command that the text holds. */
+  split?: string
+}
+
+/** The name of a program, without the path that leads to it. */
+function programName(word: string): string {
+  return word.slice(word.lastIndexOf("/") + 1)
 }
 
 /**
@@ -85,10 +105,19 @@ export function unwrapInvocation(words: string[]): Invocation | undefined {
   let i = 0
   while (i < words.length && ASSIGNMENT.test(words[i])) i++
   while (i < words.length) {
-    const name = words[i].slice(words[i].lastIndexOf("/") + 1)
+    const name = programName(words[i])
     const args = words.slice(i + 1)
     if (!WRAPPER_COMMANDS.has(name)) return { name, args }
     if (name === "command" && args.some((a) => a === "-v" || a === "-V")) return { name, args }
+    // `env -S` holds the command in its text: `env -S "rm x"` runs `rm` with the argument `x`.
+    if (name === "env") {
+      const split = envSplitText(args)
+      if (split !== undefined) {
+        const inner = shellWords(split)
+        if (inner.length === 0) return undefined
+        return { name: programName(inner[0]), args: inner.slice(1), split }
+      }
+    }
     const valueFlags = WRAPPER_VALUE_FLAGS[name] ?? new Set<string>()
     let j = 0
     while (j < args.length && args[j].startsWith("-")) {
@@ -98,6 +127,23 @@ export function unwrapInvocation(words: string[]): Invocation | undefined {
     if (name === "timeout" && j < args.length && /^\d+(\.\d+)?[smh]?$/.test(args[j])) j++
     while (j < args.length && ASSIGNMENT.test(args[j])) j++
     i += 1 + j
+  }
+  return undefined
+}
+
+/**
+ * The text of `env -S`, when the command runs the program of that text.
+ *
+ * The option stands before the command of `env`; a word that is not an option ends the search.
+ */
+function envSplitText(args: readonly string[]): string | undefined {
+  const values = WRAPPER_VALUE_FLAGS.env ?? new Set<string>()
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]
+    if (arg === "-S" || arg === "--split-string") return args[i + 1]
+    if (arg.startsWith("--split-string=")) return arg.slice("--split-string=".length)
+    if (!arg.startsWith("-") || arg === "-") return undefined
+    if (values.has(arg)) i += 1
   }
   return undefined
 }
@@ -125,8 +171,12 @@ export function gitSubCommand(args: string[]): { sub?: string; rest: string[] } 
  *
  * The flags that stand before the sub-command (`-C`, `-c`, `--no-pager`) are read past: the
  * sub-command decides. `git worktree list` reads, the other forms of `worktree` write.
+ *
+ * A setting that names a program decides by itself: git runs the program, and the check cannot
+ * see into it.
  */
-function gitWrites(args: string[]): boolean {
+function gitWrites(args: string[], depth = 0): boolean {
+  if (gitSettingRunsProgram(args, depth)) return true
   const { sub, rest } = gitSubCommand(args)
   if (sub === undefined) return true
   if (HELP_FLAGS.has(sub)) return false
@@ -135,6 +185,102 @@ function gitWrites(args: string[]): boolean {
   const form = GIT_WRITE_FORMS[sub]
   if (form) return form(rest)
   return true
+}
+
+/**
+ * Whether a setting of git names a program that writes.
+ *
+ * The program of the setting is read as a shell reads a command: a program the check knows to
+ * read reads, every other program writes, because nobody can see what it does. A setting whose
+ * value stands in an environment variable names a program nobody can see.
+ */
+function gitSettingRunsProgram(args: readonly string[], depth: number): boolean {
+  for (const setting of gitSettings(args)) {
+    if (!gitSettingNamesProgram(setting.key)) continue
+    if (setting.value === undefined) return true
+    if (depth >= DEEPEST_NESTING) return true
+    if (commandWrites(setting.value, depth + 1)) return true
+  }
+  return false
+}
+
+/** A setting of git: its key, and its value when the command holds it. */
+interface GitSetting {
+  /** The name of the setting, without its value. */
+  key: string
+  /** The value of the setting; undefined when it stands in an environment variable. */
+  value?: string
+}
+
+/** The settings of git that the command carries, in the order of their words. */
+function gitSettings(args: readonly string[]): GitSetting[] {
+  const settings: GitSetting[] = []
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]
+    if (arg === "-c" || arg === "--config-env") {
+      const setting = args[i + 1]
+      if (setting !== undefined) settings.push(readGitSetting(setting, arg === "--config-env"))
+      i += 1
+      continue
+    }
+    if (arg.startsWith("--config-env=")) {
+      settings.push(readGitSetting(arg.slice("--config-env=".length), true))
+      continue
+    }
+    // The value of a flag that stands before the sub-command belongs to that flag.
+    if (GIT_GLOBAL_FLAGS_WITH_VALUE.has(arg)) {
+      i += 1
+      continue
+    }
+    // The sub-command starts at the first word that is not a flag.
+    if (!arg.startsWith("-")) break
+  }
+  return settings
+}
+
+/** Read one setting of git; the value of `--config-env` stands in an environment variable. */
+function readGitSetting(setting: string, fromEnvironment: boolean): GitSetting {
+  const at = setting.indexOf("=")
+  if (at < 0) return { key: setting }
+  const key = setting.slice(0, at)
+  return fromEnvironment ? { key } : { key, value: setting.slice(at + 1) }
+}
+
+/**
+ * Whether the environment of the command sets a setting of git that names a program.
+ *
+ * `GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=myhook git status` sets the setting the
+ * same way `-c` does, so the program of the setting is read as the program of a setting is read.
+ */
+function gitEnvironmentRunsProgram(words: readonly string[], depth: number): boolean {
+  const keys = new Map<string, string>()
+  const values = new Map<string, string>()
+  for (const word of words) {
+    const at = word.indexOf("=")
+    if (at < 0) break
+    const name = word.slice(0, at)
+    const value = word.slice(at + 1)
+    const key = /^GIT_CONFIG_KEY_(\d+)$/.exec(name)
+    if (key) {
+      keys.set(key[1], value)
+      continue
+    }
+    const setting = /^GIT_CONFIG_VALUE_(\d+)$/.exec(name)
+    if (setting) {
+      values.set(setting[1], value)
+      continue
+    }
+    // The assignments of the environment stand before the command; another word ends them.
+    if (!ASSIGNMENT.test(word)) break
+  }
+  for (const [number, key] of keys) {
+    if (!gitSettingNamesProgram(key)) continue
+    const value = values.get(number)
+    if (value === undefined) return true
+    if (depth >= DEEPEST_NESTING) return true
+    if (commandWrites(value, depth + 1)) return true
+  }
+  return false
 }
 
 /**
