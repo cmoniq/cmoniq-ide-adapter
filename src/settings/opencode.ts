@@ -24,8 +24,13 @@ export interface OpenCodePermission {
 
 /** Translate one entry of the model into an OpenCode V2 permission, or undefined if not applicable. */
 export function openCodePermission(entry: PermissionEntry): OpenCodePermission | undefined {
-  if (entry.kind !== "command") return undefined
-  return { action: "shell", resource: entry.resource, effect: entry.effect }
+  if (entry.kind === "command") {
+    return { action: "shell", resource: entry.resource, effect: entry.effect }
+  }
+  if (entry.kind === "subagent" && entry.resource === "*") {
+    return { action: "subagent", resource: "*", effect: entry.effect }
+  }
+  return undefined
 }
 
 /** The configuration file of OpenCode V2. */

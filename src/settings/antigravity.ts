@@ -21,6 +21,11 @@ import type { PermissionEffect, PermissionEntry } from "./agent-settings.js"
 /** The lists of the effects in a file of Antigravity. */
 const EFFECT_LISTS: readonly PermissionEffect[] = ["allow", "deny", "ask"]
 
+/** True when an entry belongs in Antigravity's settings/config permission lists (not hooks.json). */
+function isAntigravityGrantEntry(entry: PermissionEntry): boolean {
+  return entry.kind === "command" || entry.kind === "mcp"
+}
+
 /** The rule of Antigravity for one entry of the model. */
 export function antigravityRule(entry: PermissionEntry): string {
   return `${entry.kind}(${entry.resource})`
@@ -133,6 +138,8 @@ export function mergeAntigravityFile(
   entries: readonly PermissionEntry[],
   owned: readonly PermissionEntry[],
 ): MergeReport {
+  const grantEntries = entries.filter(isAntigravityGrantEntry)
+  const ownedGrantEntries = owned.filter(isAntigravityGrantEntry)
   const document = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>) : {}
   const written: string[] = []
   const unchanged: string[] = []
@@ -140,8 +147,8 @@ export function mergeAntigravityFile(
   for (const effect of EFFECT_LISTS) {
     const listPathOfEffect = [...listPath(file), effect]
     const list = readList(document, listPathOfEffect)
-    const ownedRules = new Set(owned.filter((entry) => entry.effect === effect).map(antigravityRule))
-    const approvedRules = entries.filter((entry) => entry.effect === effect).map(antigravityRule)
+    const ownedRules = new Set(ownedGrantEntries.filter((entry) => entry.effect === effect).map(antigravityRule))
+    const approvedRules = grantEntries.filter((entry) => entry.effect === effect).map(antigravityRule)
     const kept = list.filter((rule) => !ownedRules.has(rule) || approvedRules.includes(rule))
     const added = approvedRules.filter((rule) => !kept.includes(rule))
     const dropped = list.filter((rule) => ownedRules.has(rule) && !approvedRules.includes(rule))
@@ -166,12 +173,13 @@ export function missingAntigravityEntries(
   file: "cli" | "desktop",
   entries: readonly PermissionEntry[],
 ): readonly string[] {
-  if (!existsSync(path)) return entries.map(antigravityRule)
+  const grantEntries = entries.filter(isAntigravityGrantEntry)
+  if (!existsSync(path)) return grantEntries.map(antigravityRule)
   const document = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
   const missing: string[] = []
   for (const effect of EFFECT_LISTS) {
     const list = readList(document, [...listPath(file), effect])
-    for (const entry of entries.filter((item) => item.effect === effect)) {
+    for (const entry of grantEntries.filter((item) => item.effect === effect)) {
       const rule = antigravityRule(entry)
       if (!list.includes(rule)) missing.push(rule)
     }
@@ -196,13 +204,14 @@ export function adoptAntigravityFile(
   file: "cli" | "desktop",
   entries: readonly PermissionEntry[],
 ): AdoptReport {
+  const grantEntries = entries.filter(isAntigravityGrantEntry)
   const document = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>) : {}
   const removed: string[] = []
   const kept: string[] = []
   for (const effect of EFFECT_LISTS) {
     const listPathOfEffect = [...listPath(file), effect]
     const list = readList(document, listPathOfEffect)
-    const rules = entries.filter((entry) => entry.effect === effect)
+    const rules = grantEntries.filter((entry) => entry.effect === effect)
     const keptList = list.filter((rule) => {
       const grant = parseAntigravityRuleOfEffect(rule, effect)
       if (!grant) {

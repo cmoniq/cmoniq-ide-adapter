@@ -16,7 +16,7 @@ import { dirname, join } from "node:path"
 import { cmoniqToolsPath, readCmoniqToolsRegistry, xdgConfigHome } from "@cmoniq/cmoniq-config"
 
 /** What the agent may do with a tool. */
-export type PermissionKind = "command" | "mcp"
+export type PermissionKind = "command" | "mcp" | "subagent"
 
 /** What the agent may do with a tool: always, never, or only after a question. */
 export type PermissionEffect = "allow" | "deny" | "ask"
@@ -83,8 +83,10 @@ export function entriesOf(value: unknown, source: string): PermissionEntry[] {
       throw new Error(`the permission ${index} of ${source} is not an object`)
     }
     const { kind, resource, effect } = entry as Record<string, unknown>
-    if (kind !== "command" && kind !== "mcp") {
-      throw new Error(`the permission ${index} of ${source} has the kind ${String(kind)}, which is not one of command, mcp`)
+    if (kind !== "command" && kind !== "mcp" && kind !== "subagent") {
+      throw new Error(
+        `the permission ${index} of ${source} has the kind ${String(kind)}, which is not one of command, mcp, subagent`,
+      )
     }
     if (typeof resource !== "string" || resource === "") {
       throw new Error(`the permission ${index} of ${source} has no resource`)

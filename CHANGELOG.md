@@ -2,6 +2,12 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.13.0 - 2026-12-26
+
+### added
+
+- translate subagent permissions to Antigravity block-subagents hook (SRQ-AIA-020)
+
 ## 0.12.0 - 2026-12-26
 
 ### Added

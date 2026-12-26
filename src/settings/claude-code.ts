@@ -18,13 +18,16 @@ import type { MergeReport } from "./antigravity.js"
 /** The lists of the effects in a settings file of Claude Code. */
 const EFFECT_LISTS: readonly PermissionEffect[] = ["allow", "deny", "ask"]
 
-/** The rule of Claude Code for one entry of the model. */
-export function claudeCodeRule(entry: PermissionEntry): string {
+/** The rule of Claude Code for one entry of the model, or undefined when not applicable. */
+export function claudeCodeRule(entry: PermissionEntry): string | undefined {
   if (entry.kind === "command") {
     return `Bash(${entry.resource})`
   }
-  const parts = entry.resource.split("/").filter((part) => part !== "")
-  return `mcp__${parts.join("__")}`
+  if (entry.kind === "mcp") {
+    const parts = entry.resource.split("/").filter((part) => part !== "")
+    return `mcp__${parts.join("__")}`
+  }
+  return undefined
 }
 
 /** The settings file of Claude Code. */
@@ -69,8 +72,16 @@ export function mergeClaudeCodeFile(
   const removed: string[] = []
   for (const effect of EFFECT_LISTS) {
     const list = readEffectList(document, effect)
-    const ownedRules = new Set(owned.filter((entry) => entry.effect === effect).map(claudeCodeRule))
-    const approvedRules = entries.filter((entry) => entry.effect === effect).map(claudeCodeRule)
+    const ownedRules = new Set(
+      owned
+        .filter((entry) => entry.effect === effect)
+        .map(claudeCodeRule)
+        .filter((rule): rule is string => rule !== undefined),
+    )
+    const approvedRules = entries
+      .filter((entry) => entry.effect === effect)
+      .map(claudeCodeRule)
+      .filter((rule): rule is string => rule !== undefined)
     const kept = list.filter((rule) => !ownedRules.has(rule) || approvedRules.includes(rule))
     const added = approvedRules.filter((rule) => !kept.includes(rule))
     const dropped = list.filter((rule) => ownedRules.has(rule) && !approvedRules.includes(rule))
@@ -86,15 +97,20 @@ export function mergeClaudeCodeFile(
 
 /** Approved rules that are missing from `~/.claude/settings.json`. */
 export function claudeCodeDrift(path: string, entries: readonly PermissionEntry[]): string[] {
+  const rules = entries
+    .map((entry) => {
+      const rule = claudeCodeRule(entry)
+      return rule !== undefined ? { effect: entry.effect, rule } : undefined
+    })
+    .filter((item): item is { effect: PermissionEffect; rule: string } => item !== undefined)
   if (!existsSync(path)) {
-    return entries.map((entry) => `${entry.effect} ${claudeCodeRule(entry)}`)
+    return rules.map((item) => `${item.effect} ${item.rule}`)
   }
   const document = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
   const missing: string[] = []
-  for (const entry of entries) {
-    const rule = claudeCodeRule(entry)
-    if (!readEffectList(document, entry.effect).includes(rule)) {
-      missing.push(`${entry.effect} ${rule}`)
+  for (const item of rules) {
+    if (!readEffectList(document, item.effect).includes(item.rule)) {
+      missing.push(`${item.effect} ${item.rule}`)
     }
   }
   return missing

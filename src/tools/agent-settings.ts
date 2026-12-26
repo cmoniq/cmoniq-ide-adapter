@@ -17,6 +17,11 @@ import {
   mergeAntigravityFile,
   missingAntigravityEntries,
 } from "../settings/antigravity.js"
+import {
+  antigravityHooksDrift,
+  antigravityHooksTargets,
+  mergeAntigravityHooksFile,
+} from "../settings/antigravity-subagent-hook.js"
 import { claudeCodeDrift, claudeCodeFile, mergeClaudeCodeFile } from "../settings/claude-code.js"
 import { openCodeDrift, openCodeFile } from "../settings/opencode.js"
 import type { Action } from "../actions.js"
@@ -78,6 +83,10 @@ function reapplyApprovedEntries(env: NodeJS.ProcessEnv): void {
     // The merge keeps every entry the lock holds; the entries the adapter owned before are the
     // approved ones now, so nothing is removed here.
     mergeAntigravityFile(path, frontEnd, entries, entries)
+  }
+  for (const target of antigravityHooksTargets(env)) {
+    if (antigravityHooksDrift(target.path, entries, target).length === 0) continue
+    mergeAntigravityHooksFile(target.path, entries, entries, target)
   }
 }
 

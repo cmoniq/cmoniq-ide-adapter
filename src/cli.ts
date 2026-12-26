@@ -27,6 +27,11 @@ import {
   adoptAntigravityFile,
   mergeAntigravityFile,
 } from "./settings/antigravity.js"
+import {
+  antigravityHooksDrift,
+  antigravityHooksTargets,
+  mergeAntigravityHooksFile,
+} from "./settings/antigravity-subagent-hook.js"
 import { claudeCodeDrift, claudeCodeFile, claudeCodeRule, mergeClaudeCodeFile } from "./settings/claude-code.js"
 import { codexDrift, codexFiles, codexPrefixRule, mergeCodexFiles } from "./settings/codex.js"
 import { openCodeDrift, openCodeFile, openCodePermission } from "./settings/opencode.js"
@@ -129,10 +134,14 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
 
 /** Format one proposal with its per-IDE translations. */
 function lineOf(entry: PermissionEntry): string {
-  const parts = [
-    `antigravity=${antigravityRule(entry)}`,
-    `claude=${claudeCodeRule(entry)}`,
-  ]
+  const parts: string[] = []
+  if (entry.kind === "subagent") {
+    parts.push(`antigravity=hooks.json:block-subagents(${entry.resource})`)
+  } else {
+    parts.push(`antigravity=${antigravityRule(entry)}`)
+  }
+  const claude = claudeCodeRule(entry)
+  if (claude) parts.push(`claude=${claude}`)
   const oc = openCodePermission(entry)
   if (oc) parts.push(`opencode=${oc.action}:${oc.resource}`)
   const codex = codexPrefixRule(entry)
@@ -172,6 +181,13 @@ function approveCommand(env: NodeJS.ProcessEnv): number {
     )
   }
 
+  for (const target of antigravityHooksTargets(env)) {
+    const report = mergeAntigravityHooksFile(target.path, entries, owned, target)
+    if (report.action !== "unchanged" || entries.some((entry) => entry.kind === "subagent")) {
+      process.stdout.write(`${target.path}: block-subagents ${report.action}\n`)
+    }
+  }
+
   const claudePath = claudeCodeFile(env)
   const claudeReport = mergeClaudeCodeFile(claudePath, entries, owned)
   process.stdout.write(
@@ -209,6 +225,12 @@ function statusCommand(env: NodeJS.ProcessEnv): number {
   if (waiting.length > 0) process.stdout.write(`${waiting.length} proposals wait for an approval.\n`)
   if (retired.length > 0) process.stdout.write(`${retired.length} approved entries are retired.\n`)
 
+  for (const target of antigravityHooksTargets(env)) {
+    const hooksMissing = antigravityHooksDrift(target.path, approved, target)
+    if (hooksMissing.length > 0) {
+      process.stdout.write(`Antigravity hooks drift: ${hooksMissing.join(", ")} in ${target.path}.\n`)
+    }
+  }
   const claudeMissing = claudeCodeDrift(claudeCodeFile(env), approved)
   if (claudeMissing.length > 0) {
     process.stdout.write(`Claude Code drift: ${claudeMissing.length} missing entries.\n`)
