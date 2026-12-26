@@ -24,6 +24,8 @@ export interface DispatchResult {
   readonly carried: number
   /** The actions the agentic IDE cannot carry. */
   readonly uncarried: readonly UncarriedAction[]
+  /** How many uncarried actions were replaced by carried actions from the tool's `report()` callback. */
+  readonly replaced: number
 }
 
 /**
@@ -46,7 +48,7 @@ export async function dispatchEvent(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<DispatchResult> {
   if (!isRuntimeToggleEnabled({ ide: adapter.ide, env, logger })) {
-    return { answer: undefined, carried: 0, uncarried: [] }
+    return { answer: undefined, carried: 0, uncarried: [], replaced: 0 }
   }
   const registry = readCachedCmoniqToolsRegistry(env, logger)
   const toolContext: ToolEventContext = {
@@ -62,7 +64,7 @@ export async function dispatchEvent(
     if (!isCmoniqToolEnabledForIde(registry, { ide: adapter.ide, tool: toolKey, env })) continue
     for (const action of await tool.handle(event, toolContext)) asked.push({ tool, action })
   }
-  if (asked.length === 0) return { answer: undefined, carried: 0, uncarried: [] }
+  if (asked.length === 0) return { answer: undefined, carried: 0, uncarried: [], replaced: 0 }
 
   const carried: Action[] = []
   const uncarried: { tool: Tool; action: Action; reason: string }[] = []
@@ -73,6 +75,7 @@ export async function dispatchEvent(
   }
 
   const replacements: Action[] = []
+  let replaced = 0
   for (const entry of uncarried) {
     if (!entry.tool.report) continue
     const answer = await entry.tool.report({
@@ -80,10 +83,12 @@ export async function dispatchEvent(
       ide: adapter.ide,
       reason: entry.reason,
     })
+    let entryReplaced = false
     for (const action of answer ?? []) {
       const reason = adapter.cannotCarry(action, event)
       if (reason === undefined) {
         replacements.push(action)
+        entryReplaced = true
         continue
       }
       logger.warn("the tool answered with an action the agentic IDE cannot carry", {
@@ -93,6 +98,7 @@ export async function dispatchEvent(
         reason,
       })
     }
+    if (entryReplaced) replaced += 1
   }
 
   const actions = [...carried, ...replacements]
@@ -104,5 +110,6 @@ export async function dispatchEvent(
       tool: entry.tool.id,
       reason: entry.reason,
     })),
+    replaced,
   }
 }

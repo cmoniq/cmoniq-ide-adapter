@@ -2,6 +2,12 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.12.0 - 2026-12-26
+
+### Added
+
+- Hand over a command that the developer runs with the `!` prefix in Claude Code: the tool calls that follow it carry it as `shellCommandPrompt`.
+
 ## 0.11.0 - 2026-12-26
 
 ### Added

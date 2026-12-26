@@ -110,6 +110,12 @@ export interface ToolBeforeEvent extends EventBase {
   readonly input?: Record<string, unknown>
   /** The directory the session works in. */
   readonly cwd?: string
+  /**
+   * The command the developer ran in the prompt of the IDE and that opened this turn, when the
+   * IDE hands it over by no hook of its own. Every tool call of the turn can carry it: its
+   * `promptId` tells a tool whether it knows the command already (SRQ-AIA-016).
+   */
+  readonly shellCommandPrompt?: PromptEvent
 }
 
 /** The agent called a tool and got a result. */

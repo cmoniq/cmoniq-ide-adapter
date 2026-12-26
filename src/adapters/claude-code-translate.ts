@@ -1,6 +1,7 @@
 import type { Adapter, Translation } from "../adapter.js"
-import { observationEvent } from "../events.js"
+import { observationEvent, type PromptEvent } from "../events.js"
 import { buildPromptEvent, type PayloadField } from "../prompt-event.js"
+import { readShellCommand } from "./claude-code-shell-command.js"
 
 /** The version of Claude Code the adapter was written for - the version its fixtures were recorded from. */
 export const CLAUDE_CODE_VERSION = "2.1.340"
@@ -117,6 +118,7 @@ export function translateClaudeCodePayload(payload: unknown): Translation {
       const command = readString(input, "command")
       const promptId = readString(root, "prompt_id")
       const cwd = readString(root, "cwd")
+      const shellCommandPrompt = shellCommandPromptOf(root, sessionId)
       return {
         ok: true,
         event: {
@@ -131,6 +133,7 @@ export function translateClaudeCodePayload(payload: unknown): Translation {
           input,
           ...(promptId === undefined ? {} : { promptId }),
           ...(cwd === undefined ? {} : { cwd }),
+          ...(shellCommandPrompt === undefined ? {} : { shellCommandPrompt }),
         },
       }
     }
@@ -178,6 +181,32 @@ export function translateClaudeCodePayload(payload: unknown): Translation {
       }
     }
   }
+}
+
+/**
+ * The prompt of the command that the developer ran with the `!` prefix and that opened the
+ * turn of this tool call. It reads like the line that was typed: `! git status` (SRQ-AIA-016).
+ */
+function shellCommandPromptOf(root: Record<string, unknown>, sessionId: string): PromptEvent | undefined {
+  const promptId = readString(root, "prompt_id")
+  const transcriptPath = readString(root, "transcript_path")
+  if (!promptId || !transcriptPath) return undefined
+  const command = readShellCommand(transcriptPath, promptId)
+  if (!command) return undefined
+  // The fields of the prompt only: the tool and its input belong to the agent, not to the prompt.
+  const payload = Object.fromEntries(
+    ["session_id", ...Object.values(CLAUDE_CODE_PROMPT_PATHS)]
+      .filter((field) => root[field] !== undefined)
+      .map((field) => [field, root[field]]),
+  )
+  return buildPromptEvent({
+    ide: CLAUDE_CODE_IDE,
+    payload,
+    sessionId: { value: sessionId, field: "session_id" },
+    prompt: { value: `! ${command}`, field: "transcript.message.content" },
+    paths: CLAUDE_CODE_PROMPT_PATHS,
+    marks: [{ name: "transcript:bash-input", origin: "user" }],
+  })
 }
 
 /**

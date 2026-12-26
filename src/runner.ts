@@ -64,7 +64,7 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
     const logger = input.logger ?? createInterfaceLogger()
     // The field is named "kind", not "event": cmon-logging reads a field named "event" as the
     // name of the step, and the kind of an event is not a name of that form.
-    const call = logger.outcomeLine("hook", ["ide", "version", "kind", "actions", "uncarried"])
+    const call = logger.outcomeLine("hook", ["ide", "version", "kind", "actions", "replaced", "uncarried"])
 
     if (!translation.ok) {
       logger.warn("the payload of the agentic IDE has a shape the adapter does not know", {
@@ -79,6 +79,7 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
         version: input.adapter.version,
         kind: "unknown",
         actions: 0,
+        replaced: 0,
         uncarried: 0,
       })
       call.end("dropped")
@@ -93,6 +94,7 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
         version: input.adapter.version,
         kind: "none",
         actions: 0,
+        replaced: 0,
         uncarried: 0,
       })
       call.end("no_event")
@@ -125,7 +127,8 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
       version: input.adapter.version,
       kind: enrichedEvent.kind,
       actions: result.carried,
-      uncarried: result.uncarried.length,
+      replaced: result.replaced,
+      uncarried: result.uncarried.length - result.replaced,
     })
     call.end("answered")
     return { stdout: toStdout(result.answer), event: enrichedEvent, answer: result.answer }

@@ -2,7 +2,8 @@ import { deepStrictEqual, ok, strictEqual } from "node:assert"
 import { test } from "node:test"
 import { createClaudeCodeAdapter } from "../src/adapters/claude-code.js"
 import { dispatchEvent } from "../src/dispatcher.js"
-import { createInterfaceLogger } from "../src/logging.js"
+import { createInterfaceLogger, type Logger } from "../src/logging.js"
+import { runHook } from "../src/runner.js"
 import type { ActionReport, Tool } from "../src/tool.js"
 import { readClaudeCodePayload } from "./payloads.js"
 
@@ -79,4 +80,54 @@ test("a tool that cannot answer hears the report without an answer of its own", 
   strictEqual(reports.length, 1, "the tool is told once")
   strictEqual(result.answer, undefined, "Claude Code carries nothing")
   strictEqual(result.uncarried[0].action.kind, "withdraw")
+})
+
+test("runHook logs replaced fallback actions separately from unreplaced uncarried drops", async () => {
+  const recorded: Record<string, unknown>[] = []
+  const logger = {
+    info: () => {},
+    warn: () => {},
+    error: () => {},
+    outcomeLine: () => ({
+      set: (fields: Record<string, unknown>) => {
+        recorded.push({ ...fields })
+      },
+      end: () => {},
+      [Symbol.dispose]: () => {},
+    }),
+  } as unknown as Logger
+  const adapter = createClaudeCodeAdapter()
+  const payload = readClaudeCodePayload("prompt.json")
+
+  const replacingTool: Tool = {
+    id: "replacing-tool",
+    handle: () => [
+      { kind: "say", text: "delivered domain" },
+      { kind: "withdraw", id: "skill-x", text: "terraform skill-x" },
+    ],
+    report: (report) =>
+      report.action.kind === "withdraw"
+        ? [
+            { kind: "say", text: report.action.text },
+            { kind: "say", text: "second replacement for same withdraw" },
+          ]
+        : [],
+  }
+  const droppingTool: Tool = {
+    id: "dropping-tool",
+    handle: () => [{ kind: "withdraw", id: "skill-y", text: "terraform skill-y" }],
+    report: () => [],
+  }
+
+  await runHook({ adapter, tools: [replacingTool], payload, logger })
+  await runHook({ adapter, tools: [replacingTool, droppingTool], payload, logger })
+
+  strictEqual(recorded.length, 2)
+  strictEqual(recorded[0].actions, 3)
+  strictEqual(recorded[0].replaced, 1)
+  strictEqual(recorded[0].uncarried, 0, "a replaced withdraw is not counted as a dropped uncarried action")
+
+  strictEqual(recorded[1].actions, 3)
+  strictEqual(recorded[1].replaced, 1)
+  strictEqual(recorded[1].uncarried, 1, "only the unreplaced withdraw counts as uncarried")
 })
