@@ -12,12 +12,13 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { homeDir } from "@cmoniq/cmoniq-config"
 
 import type { PermissionEffect, PermissionEntry } from "./agent-settings.js"
 
 /** The Codex files managed by the settings writer. */
 export function codexFiles(env: NodeJS.ProcessEnv = process.env): { readonly config: string; readonly rules: string } {
-  const codexHome = env.CODEX_HOME ?? join(env.HOME ?? "", ".codex")
+  const codexHome = env.CODEX_HOME ?? join(homeDir(env), ".codex")
   return {
     config: join(codexHome, "config.toml"),
     rules: join(codexHome, "rules", "cmoniq.rules"),

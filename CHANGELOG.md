@@ -2,6 +2,16 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## Unreleased
+
+### Added
+
+- Add `allowToolPermissions`, `withdrawToolPermissions` and `hasToolPermissions`, so a tool that sets itself up handles its own permissions and no others.
+
+### Fixed
+
+- Find the settings of Claude Code, Codex and Antigravity when `HOME` is not set, as usual on Windows.
+
 ## 0.10.0 - 2026-12-26
 
 ### Added

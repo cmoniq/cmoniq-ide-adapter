@@ -13,6 +13,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { homeDir } from "@cmoniq/cmoniq-config"
 
 import { detectWindowsAntigravityConfigDir } from "../plugin-slot/antigravity-windows-bridge.js"
 import type { PermissionEffect, PermissionEntry } from "./agent-settings.js"
@@ -64,7 +65,7 @@ export function antigravityFiles(env: NodeJS.ProcessEnv = process.env): {
   readonly desktop: string
   readonly windowsDesktop?: string
 } {
-  const home = env.HOME ?? ""
+  const home = homeDir(env)
   const winConfigDir = detectWindowsAntigravityConfigDir(env)
   return {
     cli: join(home, ".gemini", "antigravity-cli", "settings.json"),

@@ -10,6 +10,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { homeDir } from "@cmoniq/cmoniq-config"
 
 import type { PermissionEffect, PermissionEntry } from "./agent-settings.js"
 import type { MergeReport } from "./antigravity.js"
@@ -28,7 +29,7 @@ export function claudeCodeRule(entry: PermissionEntry): string {
 
 /** The settings file of Claude Code. */
 export function claudeCodeFile(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.HOME ?? "", ".claude", "settings.json")
+  return join(homeDir(env), ".claude", "settings.json")
 }
 
 /** Read one effect list from the permissions object of Claude Code. */
