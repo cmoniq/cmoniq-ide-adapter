@@ -2,6 +2,23 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.10.0 - 2026-12-26
+
+### Added
+
+- Add `trigger-compaction` action support for OpenCode sessions.
+- Add shared shell-command inspection so hooks and guards judge shell commands by the paths they read and write.
+
+### Changed
+
+- Show command-group usage directly for `settings` and clarify `--help` usage in CLI help text and README.
+- Include project handbooks in `focus_work` descriptions and focus documentation.
+
+### Fixed
+
+- Include the MCP server prefix in OpenCode tool names to match all other supported IDEs.
+- Handle explicit `none` focus cleanly when no ability catalog is present, scope fallback delivery to the active IDE, and show a concrete recovery message when refusing unknown abilities with an empty catalog.
+
 ## 0.9.0 - 2026-12-24
 
 ### Added
