@@ -1,7 +1,15 @@
 {
   "name": "@cmoniq/cmoniq-ide-adapter",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "Unified hook events, actions, and settings adapter for agentic IDEs",
+  "keywords": [
+    "cmoniq",
+    "ai-coding-agents",
+    "developer-tools",
+    "local-first",
+    "cli",
+    "typescript"
+  ],
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -34,7 +42,7 @@
     "build": "if [ -f ../lib/build_atomic.mjs ]; then node ../lib/build_atomic.mjs; else tsc && chmod +x dist/src/cli.js; fi",
     "pack:claude-code": "npm run build && node scripts/pack_plugin.mjs claude-code",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && if [ -f ../lib/run_tests.mjs ]; then node ../lib/run_tests.mjs \"dist/test/**/*.test.js\"; else node --test --test-concurrency=4 \"dist/test/**/*.test.js\"; fi",
+    "test": "npm run build && if [ -f ../lib/run_tests.mjs ]; then node ../lib/run_tests.mjs --import ./dist/test/suite-setup.js \"dist/test/**/*.test.js\"; else node --test --test-concurrency=4 --import ./dist/test/suite-setup.js \"dist/test/**/*.test.js\"; fi",
     "clean": "rm -rf dist",
     "pack:antigravity": "npm run build && node scripts/pack_plugin.mjs antigravity"
   },

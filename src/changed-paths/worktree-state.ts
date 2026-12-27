@@ -68,8 +68,30 @@ function changedPathsOfWorktree(worktree: string): string[] {
   return paths
 }
 
+/** Read the current HEAD commit SHA of a worktree, or undefined on an unborn/broken repo. */
+export function readWorktreeHead(worktree: string): string | undefined {
+  if (!existsSync(worktree)) return undefined
+  try {
+    const sha = git(worktree, ["rev-parse", "--verify", "HEAD"]).trim()
+    return sha || undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Paths changed in Git history between two commits in a worktree. */
+export function diffWorktreeHeads(worktree: string, beforeHead: string, afterHead: string): string[] {
+  if (beforeHead === afterHead || !existsSync(worktree)) return []
+  try {
+    const output = git(worktree, ["diff", "--name-only", "-z", beforeHead, afterHead])
+    return output.split("\0").filter((entry) => entry.length > 0)
+  } catch {
+    return []
+  }
+}
+
 /** The fingerprint of a file: the hash of its content, or the mark of a file that is gone. */
-function fingerprintOf(path: string): string {
+export function fingerprintOf(path: string): string {
   try {
     if (lstatSync(path).isSymbolicLink()) return `link:${readlinkSync(path)}`
     return createHash("sha256").update(readFileSync(path)).digest("hex")
@@ -78,19 +100,46 @@ function fingerprintOf(path: string): string {
   }
 }
 
+/** Options for worktree-aware diffing between two states. */
+export interface ChangedPathsBetweenOptions {
+  /** Worktree root on disk, used to avoid false positives when `git commit` cleans unchanged dirty files. */
+  readonly worktree?: string
+  /** Repo-relative paths changed between `beforeHead` and `afterHead` when `HEAD` moved. */
+  readonly committedPaths?: readonly string[]
+}
+
 /**
  * The paths that differ between two states of a worktree.
  *
  * A path is reported when it was not there before, when it is gone now, or when the content
- * behind it is not the content that was there before.
+ * behind it is not the content that was there before. When `worktree` is supplied, a path that
+ * left `git status` only because its exact bytes were committed (no on-disk content change) is
+ * not reported again, while files written and committed in the same call are caught via
+ * `committedPaths`.
  */
-export function changedPathsBetween(before: WorktreeState, after: WorktreeState): string[] {
-  const changed: string[] = []
+export function changedPathsBetween(
+  before: WorktreeState,
+  after: WorktreeState,
+  options?: ChangedPathsBetweenOptions,
+): string[] {
+  const worktree = options?.worktree
+  const changed = new Set<string>()
+  const unchangedOnCommit = new Set<string>()
+
   for (const [path, fingerprint] of after) {
-    if (before.get(path) !== fingerprint) changed.push(path)
+    if (before.get(path) !== fingerprint) changed.add(path)
   }
-  for (const path of before.keys()) {
-    if (!after.has(path)) changed.push(path)
+  for (const [path, beforeFingerprint] of before) {
+    if (after.has(path)) continue
+    if (worktree && fingerprintOf(join(worktree, path)) === beforeFingerprint) {
+      unchangedOnCommit.add(path)
+      continue
+    }
+    changed.add(path)
   }
-  return changed.sort()
+  for (const path of options?.committedPaths ?? []) {
+    if (unchangedOnCommit.has(path)) continue
+    changed.add(path)
+  }
+  return [...changed].sort()
 }

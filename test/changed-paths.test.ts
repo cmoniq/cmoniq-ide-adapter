@@ -170,3 +170,67 @@ test("SRQ-AIA-011: the paths a tool call of Codex changed reach the tools", asyn
   deepStrictEqual(event?.kind === "tool.after" ? event.changedPaths : undefined, ["tracked.txt"])
   equal(event?.ide, "codex")
 })
+
+test("SRQ-AIA-011: runHook attaches empty changedPaths in dedicated worktrees and omits it in shared checkouts", async () => {
+  const fixture = createFixture("ses_empty_diff")
+  const adapter = createCodexAdapter()
+  const env = { ...fixture.env, CMONIQ_TOOLS_FILE: join(fixture.repository, "cmoniq-tools.json") }
+
+  const before = {
+    session_id: "ses_empty_diff",
+    turn_id: "t1",
+    transcript_path: "/tmp/codex/rollout.jsonl",
+    cwd: fixture.worktree,
+    hook_event_name: "PreToolUse",
+    model: "gpt-6-luna",
+    permission_mode: "default",
+    tool_name: "Bash",
+    tool_input: { command: "true" },
+    tool_use_id: "exec-1",
+  }
+  const after = { ...before, hook_event_name: "PostToolUse", tool_response: { output: "" } }
+
+  await runHook({ adapter, tools: [], payload: before, env })
+  const worktreeResult = await runHook({ adapter, tools: [], payload: after, env })
+  deepStrictEqual(
+    worktreeResult.event?.kind === "tool.after" ? worktreeResult.event.changedPaths : "missing",
+    [],
+    "dedicated worktree zero-diff carries an explicit empty array so callers do not fall back to static parsing",
+  )
+
+  const sharedBefore = { ...before, session_id: "ses_no_worktree", cwd: fixture.repository }
+  const sharedAfter = { ...after, session_id: "ses_no_worktree", cwd: fixture.repository }
+  await runHook({ adapter, tools: [], payload: sharedBefore, env })
+  const sharedResult = await runHook({ adapter, tools: [], payload: sharedAfter, env })
+  equal(
+    sharedResult.event?.kind === "tool.after" ? sharedResult.event.changedPaths : "wrong-kind",
+    undefined,
+    "shared checkout without a session worktree leaves changedPaths undefined",
+  )
+})
+
+test("SRQ-AIA-011: committing an already-modified file reports no new change, while edit-and-commit in one call reports it", () => {
+  const fixture = createFixture("ses_commit_diff")
+
+  // Modify tracked.txt in call 1.
+  rememberWorktreeState("ses_commit_diff", fixture.worktree, fixture.env)
+  writeFileSync(join(fixture.worktree, "tracked.txt"), "edited\n")
+  deepStrictEqual([...changedPathsOfToolCall("ses_commit_diff", fixture.worktree, fixture.env)], [
+    "tracked.txt",
+  ])
+
+  // Commit the already-modified file in call 2 -> its on-disk content did not change during commit.
+  rememberWorktreeState("ses_commit_diff", fixture.worktree, fixture.env)
+  git(fixture.worktree, ["add", "tracked.txt"])
+  git(fixture.worktree, ["commit", "-q", "-m", "commit edited"])
+  deepStrictEqual([...changedPathsOfToolCall("ses_commit_diff", fixture.worktree, fixture.env)], [])
+
+  // Edit and commit in a single call 3 -> HEAD moved and content changed since snapshot.
+  rememberWorktreeState("ses_commit_diff", fixture.worktree, fixture.env)
+  writeFileSync(join(fixture.worktree, "created-and-committed.txt"), "fresh\n")
+  git(fixture.worktree, ["add", "created-and-committed.txt"])
+  git(fixture.worktree, ["commit", "-q", "-m", "add and commit"])
+  deepStrictEqual([...changedPathsOfToolCall("ses_commit_diff", fixture.worktree, fixture.env)], [
+    "created-and-committed.txt",
+  ])
+})

@@ -1,7 +1,7 @@
 import { currentContext, withContext } from "@cmoniq/cmoniq-logging"
 import type { Adapter } from "./adapter.js"
 import {
-  changedPathsOfToolCall,
+  diffWorktreeOfToolCall,
   rememberWorktreeState,
 } from "./changed-paths/changed-paths-tracker.js"
 import { dispatchEvent } from "./dispatcher.js"
@@ -109,7 +109,7 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
         marks: event.marks.length > 0 ? event.marks.join(",") : "none",
       })
     }
-    const eventWithPaths = withChangedPaths(event)
+    const eventWithPaths = withChangedPaths(event, env)
     const enrichedEvent =
       input.idePid !== undefined && eventWithPaths.idePid === undefined
         ? { ...eventWithPaths, idePid: input.idePid }
@@ -145,14 +145,14 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
  * difference is the work of the call. A session without a worktree of its own gets no changed
  * path: git says what changed in a checkout, never who changed it.
  */
-function withChangedPaths(event: Event): Event {
+function withChangedPaths(event: Event, env: NodeJS.ProcessEnv): Event {
   if (event.kind === "tool.before") {
-    rememberWorktreeState(event.sessionId, event.cwd)
+    rememberWorktreeState(event.sessionId, event.cwd, env)
     return event
   }
   if (event.kind !== "tool.after") return event
-  const changedPaths = changedPathsOfToolCall(event.sessionId, event.cwd)
-  if (changedPaths.length === 0) return event
+  const changedPaths = diffWorktreeOfToolCall(event.sessionId, event.cwd, env)
+  if (changedPaths === undefined) return event
   return { ...event, changedPaths }
 }
 

@@ -15,7 +15,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path"
 import { homeDir } from "../plugin-slot/slot-layout.js"
 import { worktreeOfSession } from "./session-worktree.js"
-import { changedPathsBetween, readWorktreeState } from "./worktree-state.js"
+import {
+  changedPathsBetween,
+  diffWorktreeHeads,
+  readWorktreeHead,
+  readWorktreeState,
+} from "./worktree-state.js"
 
 /** The folder the snapshots of the changed paths live in. */
 export const CHANGED_PATHS_FOLDER = "ide-adapter/changed-paths"
@@ -26,6 +31,8 @@ interface Snapshot {
   readonly worktree: string
   /** The directory the session works in - the checkout the worktree belongs to. */
   readonly directory: string
+  /** HEAD SHA of the worktree before the call, when available. */
+  readonly head?: string
   /** The state of the worktree, as path and fingerprint. */
   readonly files: readonly (readonly [string, string])[]
 }
@@ -51,11 +58,41 @@ export function rememberWorktreeState(
   const worktree = worktreeOfSession(sessionId, directory)
   if (!worktree) return
   const state = readWorktreeState(worktree)
+  const head = readWorktreeHead(worktree)
   writeSnapshot(changedPathsFile(sessionId, env), {
     worktree,
     directory,
+    ...(head === undefined ? {} : { head }),
     files: [...state.entries()],
   })
+}
+
+/**
+ * Diff the dedicated session worktree before and after a tool call.
+ *
+ * Returns `undefined` when no pre-call snapshot existed (for example, a shared checkout with
+ * no dedicated session worktree), distinguishing "no worktree tracking available" from an
+ * authoritative empty diff (`[]`) in a dedicated session worktree.
+ */
+export function diffWorktreeOfToolCall(
+  sessionId: string,
+  directory: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): readonly string[] | undefined {
+  const file = changedPathsFile(sessionId, env)
+  const snapshot = readSnapshot(file)
+  if (!snapshot) return undefined
+  rmSync(file, { force: true })
+  const worktree =
+    (directory ? worktreeOfSession(sessionId, directory) : undefined) ?? snapshot.worktree
+  if (!existsSync(worktree)) return []
+  const after = readWorktreeState(worktree)
+  const afterHead = readWorktreeHead(worktree)
+  const committedPaths =
+    snapshot.head && afterHead && snapshot.head !== afterHead
+      ? diffWorktreeHeads(worktree, snapshot.head, afterHead)
+      : []
+  return changedPathsBetween(new Map(snapshot.files), after, { worktree, committedPaths })
 }
 
 /**
@@ -70,15 +107,7 @@ export function changedPathsOfToolCall(
   directory: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
 ): readonly string[] {
-  const file = changedPathsFile(sessionId, env)
-  const snapshot = readSnapshot(file)
-  if (!snapshot) return []
-  rmSync(file, { force: true })
-  const worktree =
-    (directory ? worktreeOfSession(sessionId, directory) : undefined) ?? snapshot.worktree
-  if (!existsSync(worktree)) return []
-  const after = readWorktreeState(worktree)
-  return changedPathsBetween(new Map(snapshot.files), after)
+  return diffWorktreeOfToolCall(sessionId, directory, env) ?? []
 }
 
 /** Write the snapshot of a session. */

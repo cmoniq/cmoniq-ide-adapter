@@ -87,7 +87,7 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `session.start` | An agent session starts |
 | `prompt` | A prompt reaches the session (carries `origin`: `user`, `program`, or `unknown`; classifies Antigravity wakeups, Codex app-generated suggestions, Claude Code `<task-notification>` envelopes, and headless `ses_taskybara-*` OpenCode batch sessions as `program`) |
 | `tool.before` | The agent is about to invoke a tool (carries the tool name - `mcp__<server>__<tool>` for a tool of an MCP server in every IDE -, the path, the command, the arguments of the call, and the working directory of the session) |
-| `tool.after` | A tool call completed (carries the same fields as `tool.before` plus the result text, and worktree-attributed `changedPaths` when available) |
+| `tool.after` | A tool call completed (carries the same fields as `tool.before` plus the result text, and worktree-attributed `changedPaths` — including `[]` on zero-diff calls in dedicated session worktrees while omitting the field in shared checkouts, and excluding already-dirty files whose on-disk content did not change during `git commit`) |
 | `compaction.before` | The IDE is about to compact context |
 | `compaction.after` | The IDE finished compacting context |
 | `session.end` | The agent session ends |

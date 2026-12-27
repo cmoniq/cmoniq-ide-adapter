@@ -2,6 +2,16 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.13.1 - 2026-12-26
+
+### Fixed
+
+- Distinguish an authoritative empty `changedPaths` array (`[]`) on zero-diff tool calls inside a dedicated session worktree from `undefined` in shared checkouts (via `diffWorktreeOfToolCall` in `runHook`), forward hook `env` into worktree snapshot tracking, and skip already-dirty files whose on-disk bytes did not change during `git commit` while still catching files modified and committed in a single call.
+
+### Documentation
+
+- Document empty worktree `changedPaths` and `git commit` diff semantics in the README event table.
+
 ## 0.13.0 - 2026-12-26
 
 ### added
