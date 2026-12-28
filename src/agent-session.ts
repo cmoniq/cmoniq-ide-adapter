@@ -16,7 +16,7 @@ import { git } from "./tools/session-worktree/git.js"
 const SESSION_BRANCH_PREFIX = "session/"
 
 /** Environment variables that name an explicit IDE override when present. */
-const EXPLICIT_IDE_VARIABLES = ["RATTORNEY_PROGRAM", "CMONIQ_IDE"] as const
+export const EXPLICIT_IDE_VARIABLES = ["RATTORNEY_PROGRAM", "CMONIQ_IDE"] as const
 
 /** The variables that name the session, from the most explicit to the one of the IDE. */
 export const AGENT_SESSION_VARIABLES = [

@@ -23,7 +23,10 @@ export {
   focusIsStale,
   focusStateDir,
   readFocus,
+  readSessionTargets,
+  sessionTargetsFile,
   writeFocus,
+  writeSessionTargets,
   type FocusStaleness,
   type WorkFocus,
 } from "./focus-store.js"

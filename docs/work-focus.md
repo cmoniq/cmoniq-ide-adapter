@@ -56,7 +56,8 @@ One tool does everything: it starts a request, switches to the next one, and jud
 - **Auto-binding:** when `focus_work` omits `requests` while the session holds open requests, `rattorney`
   binds the focus to the currently open request ids automatically.
 - **The current request:** `focus_work` with `requests` alone names the request the agent works on now and
-  keeps the abilities of the focus. `rattorney` refuses an id that is no open request of the session, asks
+  keeps the abilities of the focus. `rattorney` refuses an id that is no open request of the session, reads `:`
+  and `.` in the time part of an id as `-` (logged as `rattorney.request_id.repaired`), asks
   for the current request while several are open, none is named, and the session already holds an active
   focus covering an open request (or a task-focus lock) — staying silent while unfocused so it does not
   prompt an invalid `requests`-only call — and moves the focus to the rest of the message once the named
@@ -109,7 +110,8 @@ Compactions, reads, searches, and long refactors on the same focused request do 
   catalog defines no focus profiles), and the compact catalog menu (project handbooks, focus profiles,
   and craft domains). Any detected workspace, working-directory, or opaque write while focus is missing
   or stale is refused with the instruction to call `focus_work` plus the same menu, and logged as
-  `rattorney.focus.refused`.
+  `rattorney.focus.refused`. A refused `focus_work` call and a reading refused for its `focus` are logged
+  under the same event.
 - **Without rattorney (`SRQ-RIZ-074`):** rizzstructions refuses a write while the session has no focus.
 - **One answer to "does this command write?":** both gates ask `shellCommandWrites` of ide-adapter, which reads
   a command the way a shell does. A program whose effect nobody can see (`python3 build.py`) counts as a write,

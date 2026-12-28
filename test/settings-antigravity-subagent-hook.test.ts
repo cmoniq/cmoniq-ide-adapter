@@ -56,6 +56,80 @@ test("subagent deny-all with image-generator allow emits a PreToolUse hook that 
     toolCall: { name: "invoke_subagent", args: null },
   })
   assert.equal(deniedNullArgs.decision, "deny")
+
+  const deniedBrowserTool = runHookCommand(command, {
+    toolCall: { name: "browser_subagent", args: {} },
+  })
+  assert.equal(deniedBrowserTool.decision, "deny")
+})
+
+test("subagent browser allow permits CLI TypeName=browser and desktop browser_subagent tools on POSIX and Windows WSL", () => {
+  const entries = [
+    { kind: "subagent" as const, resource: "*", effect: "deny" as const },
+    { kind: "subagent" as const, resource: "browser", effect: "allow" as const },
+    { kind: "subagent" as const, resource: "image-generator", effect: "allow" as const },
+  ]
+  const posixHook = antigravitySubagentHook(entries) as unknown as HookShape
+  assert.ok(posixHook)
+  const posixCommand = posixHook.PreToolUse[0]!.hooks[0]!.command
+
+  for (const payload of [
+    { toolCall: { name: "invoke_subagent", args: { TypeName: "browser" } } },
+    { toolCall: { name: "invoke_subagent", args: { TypeName: "image-generator" } } },
+    { toolCall: { name: "browser_subagent", args: { Task: "check page" } } },
+    { toolCall: { name: "invoke_browser_subagent", args: { Task: "check page" } } },
+  ]) {
+    assert.deepEqual(runHookCommand(posixCommand, payload), { decision: "allow" })
+  }
+  for (const payload of [
+    { toolCall: { name: "invoke_subagent", args: { TypeName: "research" } } },
+    { toolCall: { name: "invoke_subagent", args: { TypeName: "self" } } },
+    { toolCall: { name: "define_subagent", args: { Name: "browser" } } },
+  ]) {
+    assert.equal(runHookCommand(posixCommand, payload).decision, "deny")
+  }
+
+  const winHook = antigravitySubagentHook(entries, { windowsDistro: "Ubuntu" }) as unknown as HookShape
+  assert.ok(winHook)
+  const winCommand = winHook.PreToolUse[0]!.hooks[0]!.command
+  assert.match(winCommand, /^wsl\.exe -d Ubuntu -e python3 -c "[^"%]+?"$/)
+  const innerScript = winCommand.slice('wsl.exe -d Ubuntu -e python3 -c "'.length, -1)
+  assert.deepEqual(
+    runHookCommand(`python3 -c "${innerScript}"`, {
+      toolCall: { name: "invoke_subagent", args: { TypeName: "browser" } },
+    }),
+    { decision: "allow" },
+  )
+  assert.deepEqual(
+    runHookCommand(`python3 -c "${innerScript}"`, {
+      toolCall: { name: "browser_subagent", args: {} },
+    }),
+    { decision: "allow" },
+  )
+  assert.equal(
+    runHookCommand(`python3 -c "${innerScript}"`, {
+      toolCall: { name: "invoke_subagent", args: { TypeName: "research" } },
+    }).decision,
+    "deny",
+  )
+
+  const denyBrowserOnly = antigravitySubagentHook([
+    { kind: "subagent" as const, resource: "browser", effect: "deny" as const },
+  ]) as unknown as HookShape
+  assert.ok(denyBrowserOnly)
+  const denyBrowserCmd = denyBrowserOnly.PreToolUse[0]!.hooks[0]!.command
+  assert.equal(
+    runHookCommand(denyBrowserCmd, { toolCall: { name: "invoke_subagent", args: { TypeName: "browser" } } }).decision,
+    "deny",
+  )
+  assert.equal(
+    runHookCommand(denyBrowserCmd, { toolCall: { name: "browser_subagent", args: {} } }).decision,
+    "deny",
+  )
+  assert.deepEqual(
+    runHookCommand(denyBrowserCmd, { toolCall: { name: "invoke_subagent", args: { TypeName: "research" } } }),
+    { decision: "allow" },
+  )
 })
 
 test("Windows WSL bridge emits a cmd-safe wsl.exe python3 filter command with no inner double quotes or percent signs", () => {

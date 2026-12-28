@@ -1,6 +1,6 @@
 import type { Adapter, Translation } from "../adapter.js"
 import { observationEvent, type PromptEvent } from "../events.js"
-import { buildPromptEvent, type PayloadField } from "../prompt-event.js"
+import { buildPromptEvent, type PayloadField, type PromptMark } from "../prompt-event.js"
 import { readShellCommand } from "./claude-code-shell-command.js"
 
 /** The version of Claude Code the adapter was written for - the version its fixtures were recorded from. */
@@ -45,20 +45,44 @@ const LEGACY_LANDMARK_MARKER = "This is the start of a context section that hold
 const RECALL_POINTER = "squirrelevant recall "
 
 /**
- * Envelope tags of Claude Code background task notifications delivered via `UserPromptSubmit`.
+ * Envelope tags of Claude Code automated notices delivered via `UserPromptSubmit`.
  *
- * Claude Code delivers background command and monitor completion notices through the same hook
- * as typed prompts; classifying them as `origin: "program"` prevents them from overriding the
- * governing user message or leaking into human four-ears stats (SRQ-AIA-016).
+ * Claude Code delivers background command notifications and cross-session peer messages/idle
+ * notices through the same hook as typed prompts; classifying them as `origin: "program"`
+ * prevents them from overriding the governing user message or leaking into human four-ears
+ * stats (SRQ-AIA-016).
  */
 const CLAUDE_TASK_NOTIFICATION_OPEN = "<task-notification>"
 const CLAUDE_TASK_NOTIFICATION_CLOSE = "</task-notification>"
 const CLAUDE_TASK_NOTIFICATION_TASK_ID = "<task-id>"
+const CLAUDE_CROSS_SESSION_MESSAGE_OPEN_RE = /^<cross-session-message(?:\s|>)/
+const CLAUDE_CROSS_SESSION_MESSAGE_FROM_RE = /^<cross-session-message\b[^>]*\bfrom=/
+const CLAUDE_CROSS_SESSION_MESSAGE_CLOSE = "</cross-session-message>"
+const CLAUDE_CROSS_SESSION_IDLE_PREFIX = "[Cross-session idle notice] "
+const CLAUDE_CROSS_SESSION_IDLE_MARKER = " is idle now"
 
 function isClaudeTaskNotification(prompt: string): boolean {
   const trimmed = prompt.trimStart()
   if (!trimmed.startsWith(CLAUDE_TASK_NOTIFICATION_OPEN)) return false
   return trimmed.includes(CLAUDE_TASK_NOTIFICATION_CLOSE) || trimmed.includes(CLAUDE_TASK_NOTIFICATION_TASK_ID)
+}
+
+function isClaudeCrossSessionMessage(prompt: string): boolean {
+  const trimmed = prompt.trimStart()
+  if (!CLAUDE_CROSS_SESSION_MESSAGE_OPEN_RE.test(trimmed)) return false
+  return trimmed.includes(CLAUDE_CROSS_SESSION_MESSAGE_CLOSE) || CLAUDE_CROSS_SESSION_MESSAGE_FROM_RE.test(trimmed)
+}
+
+function isClaudeCrossSessionIdleNotice(prompt: string): boolean {
+  const trimmed = prompt.trimStart()
+  return trimmed.startsWith(CLAUDE_CROSS_SESSION_IDLE_PREFIX) && trimmed.includes(CLAUDE_CROSS_SESSION_IDLE_MARKER)
+}
+
+function classifyClaudeCodePromptMark(prompt: string): PromptMark {
+  if (isClaudeTaskNotification(prompt)) return { name: "prompt:task-notification", origin: "program" }
+  if (isClaudeCrossSessionMessage(prompt)) return { name: "prompt:cross-session-message", origin: "program" }
+  if (isClaudeCrossSessionIdleNotice(prompt)) return { name: "prompt:cross-session-idle-notice", origin: "program" }
+  return { name: "hook:UserPromptSubmit", origin: "user" }
 }
 
 /**
@@ -94,7 +118,6 @@ export function translateClaudeCodePayload(payload: unknown): Translation {
     case "UserPromptSubmit": {
       const prompt = readString(root, "prompt")
       if (!prompt) return { ok: false, missingField: "prompt" }
-      const isTaskNotification = isClaudeTaskNotification(prompt)
       return {
         ok: true,
         event: buildPromptEvent({
@@ -103,11 +126,7 @@ export function translateClaudeCodePayload(payload: unknown): Translation {
           sessionId: { value: sessionId, field: "session_id" },
           prompt: { value: prompt, field: "prompt" },
           paths: CLAUDE_CODE_PROMPT_PATHS,
-          marks: [
-            isTaskNotification
-              ? { name: "prompt:task-notification", origin: "program" }
-              : { name: "hook:UserPromptSubmit", origin: "user" },
-          ],
+          marks: [classifyClaudeCodePromptMark(prompt)],
         }),
       }
     }

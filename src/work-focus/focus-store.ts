@@ -84,6 +84,59 @@ export function clearFocus(session: string, env: NodeJS.ProcessEnv = process.env
   }
 }
 
+function bareSessionName(session: string): string {
+  const trimmed = session.trim()
+  const slash = trimmed.lastIndexOf("/")
+  const bare = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed
+  return bare.replace(/[^a-zA-Z0-9._-]/g, "")
+}
+
+/** Cross-IDE state file holding active `target:<id>` project handbooks for a session. */
+export function sessionTargetsFile(session: string, env: NodeJS.ProcessEnv = process.env): string {
+  return join(focusStateDir(env), "targets", `${bareSessionName(session) || "unknown"}.json`)
+}
+
+/** Persist active project handbook IDs for `session` so every IDE preserves `target:<id>` across focus updates. */
+export function writeSessionTargets(
+  session: string,
+  handbooks: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  const bare = bareSessionName(session)
+  if (!bare) return
+  const unique = [
+    ...new Set(
+      handbooks
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0 && id !== "general"),
+    ),
+  ]
+  const file = sessionTargetsFile(bare, env)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, `${JSON.stringify({ handbooks: unique })}\n`, "utf8")
+}
+
+/** Read cross-IDE active project handbook IDs (`target:<id>`) recorded for `session`. */
+export function readSessionTargets(session: string, env: NodeJS.ProcessEnv = process.env): string[] {
+  const bare = bareSessionName(session)
+  if (!bare) return []
+  let raw: string
+  try {
+    raw = readFileSync(sessionTargetsFile(bare, env), "utf8")
+  } catch {
+    return []
+  }
+  try {
+    const parsed = JSON.parse(raw) as { handbooks?: unknown }
+    if (!Array.isArray(parsed.handbooks)) return []
+    return parsed.handbooks
+      .filter((id): id is string => typeof id === "string" && id.trim().length > 0 && id.trim() !== "general")
+      .map((id) => (id.trim().startsWith("target:") ? id.trim() : `target:${id.trim()}`))
+  } catch {
+    return []
+  }
+}
+
 /** Count one tool call of the session and return the number of calls since the focus was set. */
 export function countToolCall(session: string, env: NodeJS.ProcessEnv = process.env): number {
   const focus = readFocus(session, env)

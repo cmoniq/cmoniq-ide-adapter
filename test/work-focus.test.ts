@@ -15,6 +15,7 @@ import {
   readFocus,
   readFocusProfiles,
   resolveAbilityCatalog,
+  resolveFocusInput,
   runFocusWork,
   unknownAbilities,
   writeAbilityCatalog,
@@ -218,6 +219,18 @@ test("the tool resolves a named profile and combines additional abilities withou
     "domain:testing-and-reliability",
   ])
   assert.deepEqual(readFocus("ses-9", env)?.requests, ["req-1"])
+})
+
+test("an ability passed as profile is refused with the call that works, an unknown name without one", () => {
+  const options = { validAbilities: ["target:shop", "domain:testing", "skill:testing"], focusProfiles: {} }
+  const refusalOf = (profile: string): string => {
+    const outcome = resolveFocusInput({ profile }, options)
+    assert.equal(outcome.ok, false)
+    return outcome.ok ? "" : outcome.text
+  }
+  assert.match(refusalOf("shop"), /pass abilities: \["target:shop"\]/)
+  assert.match(refusalOf("testing"), /pass abilities: \["domain:testing","skill:testing"\]/)
+  assert.doesNotMatch(refusalOf("nothing"), /pass abilities/)
 })
 
 test("the tool refuses an unknown profile and lists valid focus profiles", () => {

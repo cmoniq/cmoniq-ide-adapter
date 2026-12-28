@@ -210,9 +210,11 @@ export function resolveFocusInput(
     if (!Object.prototype.hasOwnProperty.call(catalog.focusProfiles, profile)) {
       const validProfiles = Object.keys(catalog.focusProfiles).sort()
       const listed = validProfiles.length > 0 ? validProfiles.join(", ") : "(none)"
+      const sameName = catalog.abilities.filter((ability) => ability.slice(ability.indexOf(":") + 1) === profile)
+      const wayOut = sameName.length > 0 ? ` "${profile}" is an ability: pass abilities: ${JSON.stringify(sameName)}.` : ""
       return {
         ok: false,
-        text: `Unknown focus profile "${profile}". Valid focus profiles: ${listed}.`,
+        text: `Unknown focus profile "${profile}". Valid focus profiles: ${listed}.${wayOut}`,
       }
     }
     profileAbilities = catalog.focusProfiles[profile]

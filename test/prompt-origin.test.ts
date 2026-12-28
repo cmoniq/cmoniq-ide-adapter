@@ -184,6 +184,42 @@ test("a human Claude Code prompt mentioning <task-notification> stays origin use
   deepStrictEqual(warnings, [])
 })
 
+test("Claude Code cross-session envelopes and idle notices have origin program while human mentions and pasted content stay user (SRQ-AIA-016)", async () => {
+  const peerMsg = {
+    ...readClaudeCodePayload("prompt.json"),
+    prompt:
+      '<cross-session-message from="uds:/run/user/1000/cc-socks/2865682.sock" from-name="review" from-mode="prompting">\nHandover from peer session.\n</cross-session-message>',
+  }
+  const peerRes = await runPrompt(createClaudeCodeAdapter(), peerMsg)
+  strictEqual(peerRes.event.origin, "program")
+  deepStrictEqual(peerRes.event.marks, ["prompt:cross-session-message"])
+  deepStrictEqual(peerRes.warnings, [])
+
+  const idleNotice = {
+    ...readClaudeCodePayload("prompt.json"),
+    prompt:
+      '[Cross-session idle notice] "Best task for Claude Fable", which you asked to be notified about, is idle now — it finished a turn at 12:41.',
+  }
+  const idleRes = await runPrompt(createClaudeCodeAdapter(), idleNotice)
+  strictEqual(idleRes.event.origin, "program")
+  deepStrictEqual(idleRes.event.marks, ["prompt:cross-session-idle-notice"])
+  deepStrictEqual(idleRes.warnings, [])
+
+  for (const humanPrompt of [
+    "<cross-session-message> should be classified as program — please fix it",
+    "[Cross-session idle notice] formatting looks noisy",
+    '<pasted_content id="4bac">idea: start the workflow animation cleanly</pasted_content>',
+  ]) {
+    const res = await runPrompt(createClaudeCodeAdapter(), {
+      ...readClaudeCodePayload("prompt.json"),
+      prompt: humanPrompt,
+    })
+    strictEqual(res.event.origin, "user", `human prompt stays user: ${humanPrompt}`)
+    deepStrictEqual(res.event.marks, ["hook:UserPromptSubmit"])
+    deepStrictEqual(res.warnings, [])
+  }
+})
+
 test("a prompt of Codex has the origin user, the model and no WARN line (SRQ-AIA-016)", async () => {
   const payload = readCodexPayload("0.178.0-alpha.5", "prompt.json")
   const { event, warnings } = await runPrompt(createCodexAdapter({}), payload)
@@ -268,6 +304,76 @@ test("a prompt of Antigravity without a readable transcript is unknown and write
   strictEqual(event.origin, "unknown")
   strictEqual(warnings.length, 1)
   ok(warnings[0]!.includes("ide=antigravity"), warnings[0])
+})
+
+test("Antigravity skips hook-injected SYSTEM_SDK steps and handles wakeup SYSTEM_MESSAGE flushes at initialNumSteps without falling back to unknown (SRQ-AIA-016)", async (t) => {
+  // Turn 1 where SessionStart already flushed a SYSTEM_SDK message at step_index === initialNumSteps (1).
+  const turn1 = writeTranscript([
+    { step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "hi" },
+    { step_index: 1, source: "SYSTEM_SDK", type: "SYSTEM_MESSAGE", content: "injected by a SessionStart hook" },
+  ])
+  t.after(turn1.remove)
+  const turn1Res = await runPrompt(createAntigravityAdapter(), {
+    ...readAntigravityPayload("prompt.json"),
+    initialNumSteps: 1,
+    transcriptPath: turn1.path,
+  })
+  strictEqual(turn1Res.event.origin, "user")
+  deepStrictEqual(turn1Res.event.marks, ["transcript:USER_INPUT"])
+  deepStrictEqual(turn1Res.warnings, [])
+
+  // Live wakeup race where Antigravity flushed SYSTEM_MESSAGE at step_index === initialNumSteps (2) before PreInvocation read it.
+  const race = writeTranscript([
+    { step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "1A, 2B" },
+    { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "Running..." },
+    { step_index: 2, source: "SYSTEM", type: "SYSTEM_MESSAGE", content: "[Message] background task finished" },
+  ])
+  t.after(race.remove)
+  const raceRes = await runPrompt(createAntigravityAdapter(), {
+    ...readAntigravityPayload("prompt.json"),
+    lastUserInput: "1A, 2B",
+    initialNumSteps: 2,
+    transcriptPath: race.path,
+  })
+  strictEqual(raceRes.event.origin, "program")
+  deepStrictEqual(raceRes.event.marks, ["transcript:SYSTEM_MESSAGE"])
+  strictEqual(raceRes.event.prompt, "[Message] background task finished")
+  deepStrictEqual(raceRes.warnings, [])
+
+  // Dual simultaneous wakeup flush followed by a hook-injected SYSTEM_SDK step still classifies as program.
+  const dualRace = writeTranscript([
+    { step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "A" },
+    { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "Waiting..." },
+    { step_index: 2, source: "SYSTEM", type: "SYSTEM_MESSAGE", content: "[Message] task 1 finished" },
+    { step_index: 3, source: "SYSTEM", type: "SYSTEM_MESSAGE", content: "[Message] task 2 finished" },
+    { step_index: 4, source: "SYSTEM_SDK", type: "SYSTEM_MESSAGE", content: "injected by a PreInvocation hook" },
+  ])
+  t.after(dualRace.remove)
+  const dualRes = await runPrompt(createAntigravityAdapter(), {
+    ...readAntigravityPayload("prompt.json"),
+    lastUserInput: "A",
+    initialNumSteps: 2,
+    transcriptPath: dualRace.path,
+  })
+  strictEqual(dualRes.event.origin, "program")
+  deepStrictEqual(dualRes.event.marks, ["transcript:SYSTEM_MESSAGE"])
+  strictEqual(dualRes.event.prompt, "[Message] task 2 finished")
+  deepStrictEqual(dualRes.warnings, [])
+
+  // Replay against a later transcript ending in SYSTEM_MESSAGE whose predecessor is already >= initialNumSteps stays unknown.
+  const stale = writeTranscript([
+    { step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "hi" },
+    { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "Done." },
+    { step_index: 2, source: "SYSTEM", type: "SYSTEM_MESSAGE", content: "[Message] much later wakeup" },
+  ])
+  t.after(stale.remove)
+  const staleRes = await runPrompt(createAntigravityAdapter(), {
+    ...readAntigravityPayload("prompt.json"),
+    initialNumSteps: 1,
+    transcriptPath: stale.path,
+  })
+  strictEqual(staleRes.event.origin, "unknown")
+  strictEqual(staleRes.warnings.length, 1)
 })
 
 test("the prompt event has the same fields for every agentic IDE (SRQ-AIA-001)", async (t) => {

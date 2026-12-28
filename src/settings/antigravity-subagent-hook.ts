@@ -17,6 +17,8 @@ import type { PermissionEntry } from "./agent-settings.js"
 export const ANTIGRAVITY_SUBAGENT_HOOK_KEY = "block-subagents"
 
 const SUBAGENT_TOOL_MATCHER = "invoke_subagent|define_subagent|browser_subagent|invoke_browser_subagent"
+const BROWSER_SUBAGENT_RESOURCE = "browser"
+const BROWSER_SUBAGENT_TOOL_NAMES = ["browser_subagent", "invoke_browser_subagent"] as const
 
 const DENY_REASON =
   "Sub-agents are switched off on this machine: do this work yourself in this conversation. " +
@@ -92,11 +94,17 @@ function pySingleQuoted(value: string): string {
 function buildPosixFilterCommand(allowed: readonly string[], denied: readonly string[], denyAll: boolean): string {
   const allowedJson = JSON.stringify(allowed)
   const deniedJson = JSON.stringify(denied)
+  const browserToolsJson = JSON.stringify(BROWSER_SUBAGENT_TOOL_NAMES)
   const reasonJson = JSON.stringify(DENY_REASON)
   const isInvoke = `isinstance(tc, dict) and tc.get("name") == "invoke_subagent" and isinstance(args, dict)`
+  const isBrowserTool = `isinstance(tc, dict) and tc.get("name") in ${browserToolsJson}`
   const expr = denyAll
-    ? `${isInvoke} and args.get("TypeName") in ${allowedJson}`
-    : `not (${isInvoke} and args.get("TypeName") in ${deniedJson})`
+    ? allowed.includes(BROWSER_SUBAGENT_RESOURCE)
+      ? `(${isInvoke} and args.get("TypeName") in ${allowedJson}) or (${isBrowserTool})`
+      : `${isInvoke} and args.get("TypeName") in ${allowedJson}`
+    : denied.includes(BROWSER_SUBAGENT_RESOURCE)
+      ? `not ((${isInvoke} and args.get("TypeName") in ${deniedJson}) or (${isBrowserTool}))`
+      : `not (${isInvoke} and args.get("TypeName") in ${deniedJson})`
   const script =
     `import json, sys; d = json.load(sys.stdin); ` +
     `tc = d.get("toolCall") if isinstance(d, dict) else None; ` +
@@ -119,10 +127,16 @@ function buildWindowsFilterCommand(
   }
   const allowedList = `[${allowed.map(pySingleQuoted).join(", ")}]`
   const deniedList = `[${denied.map(pySingleQuoted).join(", ")}]`
+  const browserToolsList = `[${BROWSER_SUBAGENT_TOOL_NAMES.map(pySingleQuoted).join(", ")}]`
   const isInvoke = `isinstance(tc, dict) and tc.get('name') == 'invoke_subagent' and isinstance(args, dict)`
+  const isBrowserTool = `isinstance(tc, dict) and tc.get('name') in ${browserToolsList}`
   const expr = denyAll
-    ? `${isInvoke} and args.get('TypeName') in ${allowedList}`
-    : `not (${isInvoke} and args.get('TypeName') in ${deniedList})`
+    ? allowed.includes(BROWSER_SUBAGENT_RESOURCE)
+      ? `(${isInvoke} and args.get('TypeName') in ${allowedList}) or (${isBrowserTool})`
+      : `${isInvoke} and args.get('TypeName') in ${allowedList}`
+    : denied.includes(BROWSER_SUBAGENT_RESOURCE)
+      ? `not ((${isInvoke} and args.get('TypeName') in ${deniedList}) or (${isBrowserTool}))`
+      : `not (${isInvoke} and args.get('TypeName') in ${deniedList})`
   const script =
     `import json, sys; d = json.load(sys.stdin); ` +
     `tc = d.get('toolCall') if isinstance(d, dict) else None; ` +

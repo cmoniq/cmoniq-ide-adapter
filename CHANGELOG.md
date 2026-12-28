@@ -2,6 +2,22 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.15.0 - 2026-12-28
+
+### Added
+
+- A configurable guard that refuses `git push` to the remote hosts or repository folders you name, and tells the agent what to do instead. It has no built-in hosts or folders.
+- The active project handbooks of a session are stored in one place, so every IDE keeps them when the focus of the work changes.
+
+### Changed
+
+- In Antigravity, a rule that allows or denies the `browser` subagent now also covers the browser tools of the desktop app.
+- When an ability is passed as a focus profile, the refusal names the call that works.
+
+### Fixed
+
+- Messages and idle notices from other Claude Code sessions count as program messages and no longer as prompts of the developer. The same holds for system and wake-up messages in Antigravity.
+
 ## 0.14.0 - 2026-12-28
 
 ### Added
