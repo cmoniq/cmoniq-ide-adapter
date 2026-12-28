@@ -236,9 +236,13 @@ export function removeLandedWorktree(info: LandedWorktreeInfo): RemovalOutcome {
       if (target !== info.headSha) continue
       try {
         git(info.primary, ["update-ref", "-d", ref, info.headSha])
-      } catch {}
+      } catch {
+        // Best-effort mark cleanup: ignore if the landed mark was already deleted or moved.
+      }
     }
-  } catch {}
+  } catch {
+    // Best-effort ref enumeration: the worktree itself is already removed.
+  }
 
   return { removedWorktree: true, deletedBranch }
 }

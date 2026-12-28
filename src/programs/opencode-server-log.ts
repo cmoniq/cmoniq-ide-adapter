@@ -174,7 +174,9 @@ function isAppendOnly(logPath: string): boolean {
       const info = readFileSync(join("/proc/self/fdinfo", entry), "utf8")
       const flags = Number.parseInt(info.match(/^flags:\s*(\d+)$/m)?.[1] ?? "", 8)
       if (!Number.isNaN(flags) && (flags & 0o2000) !== 0) return true
-    } catch {}
+    } catch {
+      // Descriptor may close between readdirSync and readFileSync; inspect remaining descriptors.
+    }
   }
 
   return false
@@ -194,7 +196,9 @@ function acquireRotationLock(lockPath: string): (() => void) | undefined {
     return () => {
       try {
         unlinkSync(lockPath)
-      } catch {}
+      } catch {
+        // Lock file was already removed or superseded by stale-lock cleanup.
+      }
     }
   } catch {
     try {
@@ -202,7 +206,9 @@ function acquireRotationLock(lockPath: string): (() => void) | undefined {
         unlinkSync(lockPath)
         return acquireRotationLock(lockPath)
       }
-    } catch {}
+    } catch {
+      // Lock disappeared concurrently; caller will retry on the next interval.
+    }
     return undefined
   }
 }
@@ -218,6 +224,8 @@ function pruneServerLogArchives(logDir: string, keep: number) {
   for (const archive of archives.slice(keep)) {
     try {
       unlinkSync(archive.path)
-    } catch {}
+    } catch {
+      // Best-effort archive pruning: ignore races when another rotation already removed it.
+    }
   }
 }

@@ -17,3 +17,8 @@ export {
 } from "./protocol.js"
 export { sendHookToDaemon, type HookDaemonClientOutcome } from "./client.js"
 export { startHookDaemon, type HookDaemonHandle, type StartHookDaemonOptions } from "./server.js"
+export {
+  HookDaemonAlreadyRunningError,
+  hookDaemonLockPath,
+  hookDaemonSpawnGatePath,
+} from "./singleton-lock.js"

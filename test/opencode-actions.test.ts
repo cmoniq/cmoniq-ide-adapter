@@ -122,15 +122,59 @@ test("every instruction for the compaction is carried for the summarizer (SRQ-AI
   ])
 })
 
-test("trigger-compaction invokes OpenCode session.compact once per event (SRQ-AIA-002)", async () => {
+test("trigger-compaction invokes OpenCode session.compact once per event on prompt (SRQ-AIA-002)", async () => {
   compacted.length = 0
   const answer = (await answerOf("prompt.json", [
     { kind: "trigger-compaction", reason: "pruning exhausted above ceiling" },
+    { kind: "trigger-compaction", reason: "second tool also requested compaction" },
   ])) as { compacted?: string[] }
 
   const body = readOpenCodePayload("prompt.json").payload as Record<string, unknown>
   deepStrictEqual(compacted, [{ sessionID: body.sessionID }])
-  deepStrictEqual(answer.compacted, ["pruning exhausted above ceiling"])
+  deepStrictEqual(answer.compacted, [
+    "pruning exhausted above ceiling",
+    "second tool also requested compaction",
+  ])
+})
+
+test("trigger-compaction invokes OpenCode session.compact on tool.after (SRQ-AIA-002)", async () => {
+  compacted.length = 0
+  const answer = (await answerOf("request-after.json", [
+    { kind: "trigger-compaction", reason: "large tool output crossed ceiling" },
+  ])) as { compacted?: string[] }
+
+  const body = readOpenCodePayload("request-after.json").payload as Record<string, unknown>
+  deepStrictEqual(compacted, [{ sessionID: body.sessionID }])
+  deepStrictEqual(answer.compacted, ["large tool output crossed ceiling"])
+})
+
+test("trigger-compaction invokes OpenCode session.compact on idle session.end (SRQ-AIA-002)", async () => {
+  compacted.length = 0
+  const idle = readOpenCodePayload("session-idle.json") as { type: string; data: { sessionID: string } }
+  const result = await runHook({
+    adapter,
+    tools: [toolReturning([{ kind: "trigger-compaction", reason: "idle threshold exceeded" }])],
+    payload: { kind: idle.type, payload: idle.data },
+    logger: createInterfaceLogger({ console: false }),
+  })
+  const answer = result.answer as { compacted?: string[] }
+
+  strictEqual(result.event?.kind, "session.end")
+  deepStrictEqual(compacted, [{ sessionID: idle.data.sessionID }])
+  deepStrictEqual(answer.compacted, ["idle threshold exceeded"])
+})
+
+test("trigger-compaction is refused outside prompt, tool.after, and idle session.end (SRQ-AIA-002)", async () => {
+  compacted.length = 0
+  const reason = adapter.cannotCarry(
+    { kind: "trigger-compaction", reason: "too late" },
+    { kind: "session.end", ide: "opencode", sessionId: "ses_test", reason: "deleted" },
+  )
+  ok(reason !== undefined, "non-idle session.end cannot carry trigger-compaction")
+  ok(reason.includes("idle session end"), `reason names allowed events: ${reason}`)
+
+  await answerOf("request.json", [{ kind: "trigger-compaction", reason: "not before tool" }])
+  deepStrictEqual(compacted, [], "tool.before does not invoke session.compact")
 })
 
 test("a withdrawal cannot be carried by OpenCode (SRQ-AIA-003)", () => {

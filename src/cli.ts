@@ -75,14 +75,20 @@ Options:
   --help, -h   Show this usage and exit
 `
 
-/** Run the command line; prints usage/version and exits 0 on --help/--version, exits 1 on unknown commands. */
+/** Run the command line; prints usage/version and exits 0 on --help/--version, exits 2 on usage errors. */
 export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): number {
   const [command, subcommand, ...rest] = argv
-  if (isHelpFlag(command)) {
+  if (command === undefined || isHelpFlag(command)) {
     process.stdout.write(IDE_ADAPTER_USAGE)
     return 0
   }
   if (isVersionFlag(command)) {
+    if (argv.length > 1) {
+      process.stderr.write(
+        `REFUSED: Unexpected argument "${argv[1]}" after ${command}.\n  Way out: run "ide-adapter ${command}".\n`,
+      )
+      return 2
+    }
     process.stdout.write(`${packageVersion()}\n`)
     return 0
   }
@@ -96,8 +102,10 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
     return doctorCommand(argv.slice(1), env)
   }
   if (command !== "settings") {
-    process.stderr.write(IDE_ADAPTER_USAGE)
-    return 1
+    process.stderr.write(
+      `REFUSED: Unknown command "${command}". Expected one of: settings, mcp, tools, doctor.\n  Way out: run "ide-adapter --help".\n${IDE_ADAPTER_USAGE}`,
+    )
+    return 2
   }
   if (isHelpFlag(subcommand)) {
     process.stdout.write(SETTINGS_USAGE)
@@ -109,13 +117,20 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
   }
   if (!SETTINGS_SUBCOMMANDS.has(subcommand)) {
     process.stderr.write(
-      `ERROR: Unknown settings subcommand "${subcommand}". Expected one of: ${[...SETTINGS_SUBCOMMANDS].join(", ")}.\n${SETTINGS_USAGE}`,
+      `REFUSED: Unknown settings subcommand "${subcommand}". Expected one of: ${[...SETTINGS_SUBCOMMANDS].join(", ")}.\n  Way out: run "ide-adapter settings --help".\n${SETTINGS_USAGE}`,
     )
-    return 1
+    return 2
   }
-  if (rest.some((arg) => isHelpFlag(arg))) {
-    process.stdout.write(SETTINGS_USAGE)
-    return 0
+  if (rest.length > 0) {
+    if (rest.length === 1 && isHelpFlag(rest[0])) {
+      process.stdout.write(SETTINGS_USAGE)
+      return 0
+    }
+    const unexpected = rest.find((arg) => !isHelpFlag(arg)) ?? rest[0]
+    process.stderr.write(
+      `REFUSED: Unknown option "${unexpected}" for "ide-adapter settings ${subcommand}".\n  Valid options: --help, -h\n  Way out: run "ide-adapter settings --help".\n${SETTINGS_USAGE}`,
+    )
+    return 2
   }
   switch (subcommand) {
     case "plan":
@@ -128,7 +143,7 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
       return adoptCommand(env)
     default:
       process.stderr.write(SETTINGS_USAGE)
-      return 1
+      return 2
   }
 }
 
@@ -258,8 +273,10 @@ function doctorCommand(argv: readonly string[], env: NodeJS.ProcessEnv): number 
       json = true
       continue
     }
-    process.stderr.write(`ERROR: Unknown option "${arg}" for ide-adapter doctor.\n${DOCTOR_USAGE}`)
-    return 1
+    process.stderr.write(
+      `REFUSED: Unknown option "${arg}" for "ide-adapter doctor".\n  Valid options: --json, --help, -h\n  Way out: run "ide-adapter doctor --help".\n${DOCTOR_USAGE}`,
+    )
+    return 2
   }
 
   const inspection = inspectIdePlugins({ env })

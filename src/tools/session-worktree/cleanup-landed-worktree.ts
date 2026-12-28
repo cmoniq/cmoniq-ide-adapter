@@ -76,7 +76,9 @@ export async function cleanupLandedWorktree(
       if (info?.projectId) {
         try {
           await port.refreshProject(info.projectId)
-        } catch {}
+        } catch (err) {
+          writeSessionWorktreeLog(`could not refresh project ${info.projectId} after worktree cleanup: ${String(err)}`)
+        }
       }
     } else if (outcome.error) {
       writeSessionWorktreeLog(`could not remove worktree ${landed.directory}: ${outcome.error}`)

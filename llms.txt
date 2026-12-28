@@ -1,11 +1,13 @@
-# @cmoniq/cmoniq-ide-adapter
+<!-- generated: public-kit.llms-header -->
+# ide-adapter (@cmoniq/cmoniq-ide-adapter)
 
 > One hook interface across OpenCode, Claude Code, Codex, and Antigravity — unsupported actions are never faked.
 
-Unified hook events, actions, plugin slot management, and agent settings adapter for Cmoniq tools across OpenCode, Claude Code, Codex, and Antigravity.
+Unified hook events, actions, and settings adapter for agentic IDEs.
 
 ## Entry points
-- [README](README.md): Install, TypeScript API, canonical events and actions, and settings CLI.
+- [README](README.md): Install, usage, and TypeScript API.
+<!-- /generated -->
 
 ## TypeScript API
 - `createOpenCodeAdapter`, `createClaudeCodeAdapter`, `createCodexAdapter`, `createAntigravityAdapter`: Construct IDE adapters.
@@ -16,7 +18,7 @@ Unified hook events, actions, plugin slot management, and agent settings adapter
 - `focusWorkOwner`, `resolveAbilityCatalog`, `discoverNativeIdeSkills`, `focusWorkDescription`, `runFocusWork`: Single-offer `focus_work` ownership (`"rattorney" | "rizzstructions" | "none"`) and the session-scoped native IDE skill fallback when `rizzstructions` is unregistered or disabled.
 - `createTelemetryUsageTool`, `isSuccessfulPrCreateCommand`: Built-in fail-open local usage-state tool (`tool.before`/`tool.after` `inFlightCommandAt`, human prompt returns, `session.end` calibration, and `pr_create` check-in `attach` on IDEs carrying `attach`, silent on Antigravity).
 
-## CLI commands
+## Agent CLI commands
 - `ide-adapter --help` (or `-h`): Show the usage of the command line; every group answers `--help` with its own usage.
 - `ide-adapter settings plan`: Show tool and personal permission proposals with per-IDE translations.
 - `ide-adapter settings approve`: Write the approved permission lock and merge into Antigravity, Claude Code, and Codex.

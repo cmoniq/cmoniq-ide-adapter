@@ -218,7 +218,10 @@ test("warm hook daemon writes no D6 heartbeat while a batch task runs", async ()
 test("warm hook daemon invalidates automatically when registered tool changes and auto-exits when idle", async () => {
   const fix = makeFixture(`export const createSampleTool = () => ({ id: "sample", handle: () => [{ kind: "say", text: "v1" }] })`)
   const socketPath = hookDaemonSocketPathForEnv("createClaudeCodeAdapter", DIST_INDEX_URL, fix.env)
-  let shutdownReason = ""
+  let resolveStaleShutdown!: (reason: string) => void
+  const staleShutdown = new Promise<string>((resolve) => {
+    resolveStaleShutdown = resolve
+  })
   const daemon = await startHookDaemon({
     socketPath,
     modulePath: DIST_INDEX_PATH,
@@ -226,7 +229,7 @@ test("warm hook daemon invalidates automatically when registered tool changes an
     env: fix.env,
     idleTimeoutMs: 5000,
     onShutdown: (reason) => {
-      shutdownReason = reason
+      resolveStaleShutdown(reason)
     },
   })
   try {
@@ -248,7 +251,7 @@ test("warm hook daemon invalidates automatically when registered tool changes an
     writeFileSync(fix.toolModule, `export const createSampleTool = () => ({ id: "sample", handle: () => [{ kind: "say", text: "v2-updated" }] })`, "utf8")
     const r2 = await sendHookToDaemon(socketPath, req)
     assert.equal(r2.status, "stale")
-    await new Promise((r) => setTimeout(r, 50))
+    const shutdownReason = await staleShutdown
     assert.equal(shutdownReason, "stale")
     assert.equal(existsSync(socketPath), false)
   } finally {
@@ -256,19 +259,21 @@ test("warm hook daemon invalidates automatically when registered tool changes an
   }
 
   // Idle auto-shutdown removes socket and invokes callback cleanly.
-  let idleReason = ""
+  let resolveIdleShutdown!: (reason: string) => void
+  const idleShutdown = new Promise<string>((resolve) => {
+    resolveIdleShutdown = resolve
+  })
   await startHookDaemon({
     socketPath,
     modulePath: DIST_INDEX_PATH,
     adapterFactory: "createClaudeCodeAdapter",
     env: fix.env,
-    idleTimeoutMs: 120,
+    idleTimeoutMs: 50,
     onShutdown: (reason) => {
-      idleReason = reason
+      resolveIdleShutdown(reason)
     },
   })
-  await new Promise((r) => setTimeout(r, 260))
-  assert.equal(idleReason, "idle")
+  assert.equal(await idleShutdown, "idle")
   assert.equal(existsSync(socketPath), false)
   fix.cleanup()
 })
@@ -319,8 +324,15 @@ export const createSampleTool = () => ({
     const optOutPid = /daemon-pid=(\d+)/.exec(coldOptOut.stdout)?.[1]
     assert.ok(optOutPid && optOutPid !== pid1, "CMONIQ_HOOK_DAEMON=off bypassed warm daemon")
 
-    // Wait for the short 1.5s test idle timeout so background daemon exits cleanly before cleanup.
-    await new Promise((r) => setTimeout(r, 1700))
+    // Shut down the detached daemon promptly instead of waiting out the full idle timeout.
+    try {
+      process.kill(Number(pid1), "SIGTERM")
+    } catch {
+      // Daemon already exited.
+    }
+    for (let i = 0; i < 40 && existsSync(socketPath); i += 1) {
+      await new Promise((r) => setTimeout(r, 15))
+    }
   } finally {
     fix.cleanup()
   }

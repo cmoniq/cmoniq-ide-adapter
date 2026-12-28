@@ -256,9 +256,14 @@ test("focusWorkDescription and formatFocusMenu surface available profiles and cr
     { "audit-srq": ["domain:technical-writing"], explore: ["skill:docusaurus"] },
   )
   const desc = focusWorkDescription(env)
+  assert.match(desc, /Pass a named `profile`/)
   assert.match(desc, /Focus profiles: audit-srq, explore\./)
   assert.match(desc, /Craft domains: domain:general-development, domain:technical-writing\./)
   assert.match(desc, /none: true/)
+  writeAbilityCatalog(["domain:technical-writing", "target:docusaurus"], env, {})
+  const noProfileDesc = focusWorkDescription(env)
+  assert.doesNotMatch(noProfileDesc, /Pass a named `profile`/)
+  assert.match(noProfileDesc, /Project handbooks: target:docusaurus\./)
   assert.match(
     formatFocusMenu({ abilities: ["skill:docusaurus"], focusProfiles: {} }),
     /Abilities: skill:docusaurus\./,
@@ -559,6 +564,52 @@ test("a call that names only requests keeps the abilities of the focus, and need
 
     assert.ok(call({ none: true }).ok)
     assert.match(call({ requests: ["r1"] }).text, /none/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("focus_work preserves active target:* handbooks unless explicitly replaced or cleared via none", () => {
+  const { env, dir } = rizzstructionsEnv()
+  try {
+    writeAbilityCatalog(
+      ["target:preact", "target:babel", "domain:testing-and-reliability", "domain:general-development"],
+      env,
+      { "test-prof": ["domain:testing-and-reliability"] },
+    )
+    assert.match(
+      formatFocusMenu({
+        abilities: ["target:preact", "domain:testing-and-reliability"],
+        focusProfiles: {},
+      }),
+      /Project handbooks: target:preact\./,
+    )
+
+    // Cold first focus with activeTargets from session preserves target:preact when only a domain is named.
+    const first = runFocusWork(
+      { abilities: ["domain:testing-and-reliability"] },
+      { session: "ses-preserve", env, activeTargets: ["target:preact"] },
+    )
+    assert.equal(first.ok, true, first.text)
+    assert.deepEqual(readFocus("ses-preserve", env)?.abilities, ["target:preact", "domain:testing-and-reliability"])
+
+    // Switching domain via profile without naming a target preserves target:preact from recorded focus.
+    const second = runFocusWork({ abilities: ["domain:general-development"] }, { session: "ses-preserve", env })
+    assert.equal(second.ok, true, second.text)
+    assert.deepEqual(readFocus("ses-preserve", env)?.abilities, ["target:preact", "domain:general-development"])
+
+    // Naming a replacement target:* switches cleanly without keeping the old target:*.
+    const switched = runFocusWork(
+      { abilities: ["target:babel", "domain:general-development"] },
+      { session: "ses-preserve", env },
+    )
+    assert.equal(switched.ok, true, switched.text)
+    assert.deepEqual(readFocus("ses-preserve", env)?.abilities, ["target:babel", "domain:general-development"])
+
+    // Explicit none: true still clears to empty ability list.
+    const cleared = runFocusWork({ none: true }, { session: "ses-preserve", env })
+    assert.equal(cleared.ok, true, cleared.text)
+    assert.deepEqual(readFocus("ses-preserve", env)?.abilities, [])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -2,6 +2,24 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.14.0 - 2026-12-28
+
+### Added
+
+- Add multi-IDE `createHookToolHost` and `configuredMcpServers` support, along with compaction-trigger and Codex coverage.
+- Wire the Claude Code `Stop` observational hook.
+
+### Fixed
+
+- Export `RATTORNEY_PROGRAM` in the Claude Code hand-off, forward IDE environment keys through the hook daemon, and omit `agenticIde` for headless invocations while covering cross-IDE session resolution.
+- Enforce a singleton lock and inode-checked socket unlink in the hook daemon to prevent stale cleanup races.
+- Preserve active target handbooks across `focus_work` updates and surface them in focus menus.
+- Omit profile guidance in `focusWorkDescription` when the ability catalog defines no focus profiles.
+
+### Documentation
+
+- Document `createHookToolHost`, `configuredMcpServers`, Claude Code `RATTORNEY_PROGRAM` hand-off and hook-daemon environment forwarding, headless `agenticIde` omission, handbook preservation, profile-less schemas, and `shellCommandWrites` `isExempt` semantics.
+
 ## 0.13.1 - 2026-12-26
 
 ### Fixed

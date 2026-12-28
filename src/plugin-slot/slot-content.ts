@@ -50,10 +50,10 @@ export function hookScript(moduleUrl: string, adapterFactory: string, extra: Hoo
  */
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync } from "node:fs"
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync } from "node:fs"
 import { createConnection } from "node:net"
 import { homedir, tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const INTERFACE = "${moduleUrl}"
@@ -167,11 +167,65 @@ function queryWarmDaemon(socketPath, req) {
   })
 }
 
+function isLiveDaemonLock(socketPath) {
+  const lockPath = \`\${socketPath}.lock\`
+  try {
+    const info = statSync(lockPath)
+    const pidText = readFileSync(lockPath, "utf8").trim().split(/\\s+/)[0] || ""
+    if (/^\\d+$/.test(pidText)) {
+      const pid = Number(pidText)
+      try {
+        process.kill(pid, 0)
+      } catch (err) {
+        if (!err || err.code !== "EPERM") return false
+      }
+      if (process.platform === "linux") {
+        try {
+          if (/^State:\\s*Z\\b/m.test(readFileSync(\`/proc/\${pid}/status\`, "utf8"))) return false
+        } catch {
+          // Ignore if /proc is unavailable.
+        }
+      }
+      return true
+    }
+    return Date.now() - info.mtimeMs < 2000
+  } catch {
+    return false
+  }
+}
+
+function tryAcquireSpawnGate(socketPath) {
+  const gatePath = \`\${socketPath}.spawning\`
+  try {
+    mkdirSync(dirname(gatePath), { recursive: true, mode: 0o700 })
+  } catch {
+    return false
+  }
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      const fd = openSync(gatePath, "wx", 0o600)
+      closeSync(fd)
+      return true
+    } catch (err) {
+      if (!err || err.code !== "EEXIST") return false
+      try {
+        if (Date.now() - statSync(gatePath).mtimeMs < 5000) return false
+        unlinkSync(gatePath)
+      } catch {
+        return false
+      }
+    }
+  }
+  return false
+}
+
 function spawnWarmDaemon(socketPath) {
   try {
+    if (isLiveDaemonLock(socketPath)) return
     const modulePath = fileURLToPath(INTERFACE)
     const daemonScript = fileURLToPath(new URL("./hook-daemon/cli-daemon.js", INTERFACE))
     if (!existsSync(modulePath) || !existsSync(daemonScript)) return
+    if (!tryAcquireSpawnGate(socketPath)) return
     // Run the detached daemon in tmpdir() so it never pins a session worktree's cwd open.
     const child = spawn(
       process.execPath,
@@ -196,6 +250,10 @@ ${extra.call}  const tools = [
     ...(await interfaceModule.loadRegisteredIdeTools()),
   ]
   const adapter = interfaceModule.${adapterFactory}()
+  if (typeof interfaceModule.createHookToolHost === "function") {
+    const toolHost = interfaceModule.createHookToolHost(adapter.ide, { fallbackDirectory: workspaceDir })
+    for (const tool of tools) tool.attach?.(toolHost)
+  }
   const idePid = interfaceModule.resolveIdePid(adapter.ide)
   const result = await interfaceModule.runHook({
     adapter,
@@ -228,11 +286,13 @@ async function main() {
       if (outcome.stdout) process.stdout.write(outcome.stdout)
       return
     }
-    if (outcome.code === "ECONNREFUSED") {
+    if (outcome.code === "ECONNREFUSED" && !isLiveDaemonLock(socketPath)) {
       try { unlinkSync(socketPath) } catch { /* ignore */ }
     }
     await runCold(payload, workspaceDir)
-    spawnWarmDaemon(socketPath)
+    if (outcome.code !== "ETIMEDOUT" || !isLiveDaemonLock(socketPath)) {
+      spawnWarmDaemon(socketPath)
+    }
     return
   }
 

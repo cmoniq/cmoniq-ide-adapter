@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url"
 import type { Adapter } from "../adapter.js"
 import { loadRegisteredIdeTools, readRegisteredIdeHooks } from "../manifest.js"
 import { CLAUDE_ENV_FILE, writeSessionEnv } from "../programs/claude-code-session-env.js"
+import { createHookToolHost } from "../programs/hook-host.js"
 import { resolveIdePid } from "../resolve-ide-pid.js"
 import { runHook } from "../runner.js"
 import type { Tool } from "../tool.js"
@@ -19,6 +20,15 @@ import {
   type HookDaemonRequest,
   type HookDaemonResponse,
 } from "./protocol.js"
+import {
+  acquireDaemonLock,
+  type FileIdentity,
+  hookDaemonLockPath,
+  hookDaemonSpawnGatePath,
+  safeUnlinkIfSameInode,
+  sameFileIdentity,
+  statFileIdentity,
+} from "./singleton-lock.js"
 
 /** Maximum distinct workspace tool sets cached in memory by one daemon process. */
 const MAX_CACHED_WORKSPACES = 8
@@ -109,15 +119,35 @@ function safeUnlink(socketPath: string): void {
   }
 }
 
+/** Interval for checking whether our bound Unix socket inode was replaced or unlinked externally. */
+const SOCKET_OWNERSHIP_CHECK_MS = 30_000
+
 /**
  * Start a warm Unix-socket hook daemon that keeps `@cmoniq/cmoniq-ide-adapter` and every
  * registered IDE hook module loaded across consecutive hook invocations.
  *
+ * Enforces single-instance ownership per `socketPath` via an atomic lockfile acquired before
+ * importing heavy hook modules or touching the socket, and only ever unlinks its own inode.
  * Requests are serialized via a per-daemon promise queue so concurrent parallel tool hooks
  * never race on `process.cwd()` or scoped env vars. Every request verifies build/config
  * mtimes before running and responds `{ ok: false, stale: true }` on drift.
  */
 export async function startHookDaemon(options: StartHookDaemonOptions): Promise<HookDaemonHandle> {
+  const lock = acquireDaemonLock(hookDaemonLockPath(options.socketPath))
+  // Once the authoritative lock is held, clear any client-side spawn gate so stale reloads respawn cleanly.
+  safeUnlink(hookDaemonSpawnGatePath(options.socketPath))
+  try {
+    return await startLockedHookDaemon(options, lock)
+  } catch (err) {
+    lock.release()
+    throw err
+  }
+}
+
+async function startLockedHookDaemon(
+  options: StartHookDaemonOptions,
+  lock: ReturnType<typeof acquireDaemonLock>,
+): Promise<HookDaemonHandle> {
   const baseEnv = options.env ?? process.env
   const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_HOOK_DAEMON_IDLE_MS
   const interfaceMod = (await import(pathToFileURL(options.modulePath).href)) as InterfaceModuleLike
@@ -142,6 +172,10 @@ export async function startHookDaemon(options: StartHookDaemonOptions): Promise<
       createAgentSettingsTool(),
       ...(await loadRegisteredIdeTools({ env: process.env })),
     ]
+    if (adapter.ide !== "opencode") {
+      const toolHost = createHookToolHost(adapter.ide, { fallbackDirectory: key })
+      for (const tool of loaded) tool.attach?.(toolHost)
+    }
     if (toolsByCwd.size >= MAX_CACHED_WORKSPACES) {
       const oldest = toolsByCwd.keys().next().value
       if (oldest !== undefined) toolsByCwd.delete(oldest)
@@ -153,20 +187,50 @@ export async function startHookDaemon(options: StartHookDaemonOptions): Promise<
   let closed = false
   let queue: Promise<void> = Promise.resolve()
   let idleTimer: NodeJS.Timeout | undefined
+  let ownershipTimer: NodeJS.Timeout | undefined
+  let ownedSocketIdentity: FileIdentity | undefined
   let server: Server | undefined
+  const activeSockets = new Set<Socket>()
 
   const stopWithReason = async (reason: "idle" | "stale" | "closed"): Promise<void> => {
     if (closed) return
     closed = true
     if (idleTimer) clearTimeout(idleTimer)
-    await new Promise<void>((resolve) => {
-      if (!server) {
-        resolve()
-        return
-      }
-      server.close(() => resolve())
-    })
-    safeUnlink(options.socketPath)
+    if (ownershipTimer) clearInterval(ownershipTimer)
+
+    // Check socket inode ownership BEFORE closing `server`: libuv's `uv_pipe_close()`
+    // unconditionally unlinks the bound path on `server.close()`, so if another process has
+    // already replaced `options.socketPath` with a different inode we must unref instead of
+    // calling `server.close()` to avoid deleting the replacement socket.
+    const ownsSocket = sameFileIdentity(statFileIdentity(options.socketPath), ownedSocketIdentity)
+
+    if (server && ownsSocket) {
+      await new Promise<void>((resolve) => {
+        let settled = false
+        const finish = (): void => {
+          if (settled) return
+          settled = true
+          clearTimeout(forceTimer)
+          resolve()
+        }
+        const forceTimer = setTimeout(() => {
+          for (const sock of activeSockets) sock.destroy()
+          finish()
+        }, 250)
+        forceTimer.unref()
+        server!.close(() => finish())
+        for (const sock of activeSockets) {
+          if (!sock.writableEnded) sock.end()
+          else sock.destroy()
+        }
+      })
+      safeUnlinkIfSameInode(options.socketPath, ownedSocketIdentity)
+    } else {
+      for (const sock of activeSockets) sock.destroy()
+      server?.unref()
+    }
+
+    lock.release()
     options.onShutdown?.(reason)
   }
 
@@ -229,6 +293,10 @@ export async function startHookDaemon(options: StartHookDaemonOptions): Promise<
   safeUnlink(options.socketPath)
 
   server = createServer((socket) => {
+    activeSockets.add(socket)
+    socket.once("close", () => {
+      activeSockets.delete(socket)
+    })
     let buffer = ""
     socket.on("data", (chunk: Buffer | string) => {
       buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8")
@@ -273,9 +341,19 @@ export async function startHookDaemon(options: StartHookDaemonOptions): Promise<
       } catch {
         // Best-effort permission hardening.
       }
+      ownedSocketIdentity = statFileIdentity(options.socketPath)
       resolve()
     })
   })
+
+  if (idleTimeoutMs > 5000) {
+    ownershipTimer = setInterval(() => {
+      if (!sameFileIdentity(statFileIdentity(options.socketPath), ownedSocketIdentity)) {
+        void stopWithReason("closed")
+      }
+    }, SOCKET_OWNERSHIP_CHECK_MS)
+    ownershipTimer.unref()
+  }
 
   resetIdleTimer()
 

@@ -1,9 +1,12 @@
 import { deepStrictEqual, equal, ok } from "node:assert"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
 import { test } from "node:test"
-import { createOpenCodeToolHost, type OpenCodeHostContext } from "../src/programs/opencode-host.js"
-import { createOpenCodeProgram, type OpenCodeProgramContext } from "../src/programs/opencode.js"
 import { translateOpenCodePayload } from "../src/adapters/opencode-translate.js"
 import type { ToolHost } from "../src/host.js"
+import { createOpenCodeToolHost, type OpenCodeHostContext } from "../src/programs/opencode-host.js"
+import { createOpenCodeProgram, type OpenCodeProgramContext } from "../src/programs/opencode.js"
 
 test("the host of the tools resolves the directory of the session with the IDE", async () => {
   const asked: string[] = []
@@ -151,4 +154,32 @@ test("the host of the tools sends synthetic program prompts stamped with origin=
     equal(translated.event.origin, "program")
   }
   equal(createOpenCodeToolHost({ session: {} }, "/primary").sendProgramPrompt, undefined)
+})
+
+test("OpenCode host lists configured MCP servers from opencode.json (SRQ-AIA-018)", async () => {
+  const home = mkdtempSync(join(tmpdir(), "host-opencode-mcp-"))
+  try {
+    const configHome = join(home, ".config")
+    const opencodeFile = join(configHome, "opencode", "opencode.json")
+    mkdirSync(dirname(opencodeFile), { recursive: true })
+    writeFileSync(
+      opencodeFile,
+      JSON.stringify({
+        mcp: {
+          servers: {
+            rattorney: { type: "local", command: ["rattorney", "mcp"] },
+            "alpha-server": { type: "local", command: ["alpha"] },
+          },
+        },
+      }),
+      "utf8",
+    )
+    const host = createOpenCodeToolHost({ session: {} }, "/primary", {
+      HOME: home,
+      XDG_CONFIG_HOME: configHome,
+    })
+    deepStrictEqual(await host.listMcpServers?.(), ["alpha-server", "rattorney"])
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })

@@ -58,6 +58,34 @@ test("a refuse is carried as the veto of PreToolUse (SRQ-AIA-002)", async () => 
   })
 })
 
+test("a refuse on apply_patch and combined with say carries both deny and context (SRQ-AIA-002)", async () => {
+  const result = await runHook({
+    adapter,
+    tools: [
+      toolReturning([
+        { kind: "refuse", reason: "branch guard blocked edit" },
+        { kind: "say", text: "switch to a session worktree first" },
+      ]),
+    ],
+    payload: readCodexPayload("0.178.0-alpha.5", "tool-before-apply-patch.json"),
+    logger: createInterfaceLogger({ console: false }),
+  })
+  deepStrictEqual(JSON.parse(result.stdout), {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: "branch guard blocked edit",
+      additionalContext: "switch to a session worktree first",
+    },
+  })
+})
+
+test("a refuse outside tool.before is not carried by Codex (SRQ-AIA-002)", async () => {
+  const reason = codexCannotCarry({ kind: "refuse", reason: "too late" }, eventOf("tool-after-bash.json"))
+  ok(reason !== undefined, "refuse is only carried before a tool call runs")
+  strictEqual(await answerOf("tool-after-bash.json", [{ kind: "refuse", reason: "too late" }]), "")
+})
+
 test("an ask is not carried: Codex fails a hook that answers ask (SRQ-AIA-003)", async () => {
   const reason = codexCannotCarry({ kind: "ask", reason: "confirm" }, eventOf("tool-before-bash.json"))
   ok(reason?.includes("ask"), `the reason names the action: ${reason}`)

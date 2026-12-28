@@ -1,4 +1,5 @@
 import type { McpHost, ProgramPromptInput, ToolHost } from "../host.js"
+import { configuredMcpServers } from "../skills/mcp-wiring.js"
 
 /**
  * The part of the context of OpenCode that the host of the tools needs.
@@ -32,7 +33,11 @@ export interface OpenCodeHostContext {
  * The MCP servers come from the IDE as well: the IDE owns the connection to a server, and a
  * tool that mounts one asks the IDE to carry it.
  */
-export function createOpenCodeToolHost(ctx: OpenCodeHostContext, fallbackDirectory?: string): ToolHost {
+export function createOpenCodeToolHost(
+  ctx: OpenCodeHostContext,
+  fallbackDirectory?: string,
+  env?: NodeJS.ProcessEnv,
+): ToolHost {
   return {
     ide: "opencode",
     async resolveSessionDirectory(sessionId: string): Promise<string | undefined> {
@@ -48,6 +53,9 @@ export function createOpenCodeToolHost(ctx: OpenCodeHostContext, fallbackDirecto
       }
     },
     mcp: createOpenCodeMcpHost(ctx),
+    async listMcpServers(): Promise<readonly string[]> {
+      return configuredMcpServers("opencode", env ?? process.env)
+    },
     ...(typeof ctx.session.context === "function"
       ? {
           async readSessionMessages(sessionId: string): Promise<readonly unknown[] | undefined> {

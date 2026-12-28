@@ -27,18 +27,19 @@ const OBSERVATIONAL_HOOKS: ReadonlySet<string> = new Set([
   "PostCompact",
   "PostModelSwitch",
   "PostToolUseFailure",
+  "Stop",
   "StopFailure",
   "SubagentStart",
   "SubagentStop",
 ])
 
 /**
- * The marker of a landmark: the line that opens a context section.
- *
- * A landmark is a context section that the session keeps as a point of reference; the
- * summary of a compaction keeps the ones that survived it.
+ * The markers of a landmark/section anchor surviving a compaction summary: recognizes both
+ * compact (`SRQ-HRN-101`) and legacy verbose anchor lines.
  */
-const LANDMARK_MARKER = "This is the start of a context section that holds"
+const COMPACT_SECTION_MARKER = "Informative note to all agents: section "
+const COMPACT_LANDMARK_MARKER = "Informative note to all agents: landmark "
+const LEGACY_LANDMARK_MARKER = "This is the start of a context section that holds"
 
 /** The pointer of a memory the session can recall: `squirrelevant recall <id>`. */
 const RECALL_POINTER = "squirrelevant recall "
@@ -234,7 +235,10 @@ function metricsOf(hook: string, root: Record<string, unknown>): Record<string, 
       return {
         trigger: triggerOf(root),
         summary_length: summary.length,
-        landmarks: countOccurrences(summary, LANDMARK_MARKER),
+        landmarks:
+          countOccurrences(summary, COMPACT_SECTION_MARKER) +
+          countOccurrences(summary, COMPACT_LANDMARK_MARKER) +
+          countOccurrences(summary, LEGACY_LANDMARK_MARKER),
         recall_pointers: countOccurrences(summary, RECALL_POINTER),
       }
     }
@@ -242,6 +246,10 @@ function metricsOf(hook: string, root: Record<string, unknown>): Record<string, 
       return { model: readString(root, "model") ?? "unknown" }
     case "PostToolUseFailure":
       return { tool: readString(root, "tool_name") ?? "unknown" }
+    case "Stop":
+      return typeof root.stop_hook_active === "boolean"
+        ? { stop_hook_active: String(root.stop_hook_active) }
+        : {}
     case "SubagentStart":
     case "SubagentStop":
       return {

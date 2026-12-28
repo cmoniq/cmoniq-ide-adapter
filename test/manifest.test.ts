@@ -1,8 +1,10 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert"
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
+import { fileURLToPath } from "node:url"
 import { dispatchEvent } from "../src/dispatcher.js"
 import type { Logger } from "../src/logging.js"
 import { cmoniqToolsPath, loadRegisteredIdeTools, readRegisteredIdeHooks } from "../src/manifest.js"
@@ -111,7 +113,7 @@ test("malformed cmoniq-tools.json fails open with a warning", async () => {
   strictEqual(warnings.length, 1)
 })
 
-test("IDE plugin entrypoints use cmoniq-tools.json with zero hardcoded external tools", () => {
+test("IDE plugin entrypoints contain zero hardcoded downstream tools (static boundary guard)", () => {
   const entrypoints = [
     "../../programs/opencode/plugin.js",
     "../../programs/antigravity/scripts/agentic-ide-hook.mjs",
@@ -119,9 +121,72 @@ test("IDE plugin entrypoints use cmoniq-tools.json with zero hardcoded external 
   ]
   for (const rel of entrypoints) {
     const source = readFileSync(new URL(rel, import.meta.url), "utf8")
-    ok(source.includes("loadRegisteredIdeTools"), `${rel} loads registered tools via manifest`)
     ok(!source.includes("createRizzstructionsTool"), `${rel} does not hardcode rizzstructions`)
     ok(!source.includes("createDefaultSessionContractTool"), `${rel} does not hardcode rattorney`)
+  }
+})
+
+test("Claude Code and Antigravity hook scripts execute tools loaded from CMONIQ_TOOLS_FILE at runtime", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cmoniq-hook-runtime-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+
+  const modPath = join(dir, "hook-probe-tool.mjs")
+  writeFileSync(
+    modPath,
+    `export function createHookProbeTool() {
+      return {
+        id: "hook-probe",
+        handle: (event) => event.kind === "prompt" ? [{ kind: "say", text: "hook-manifest-loaded" }] : [],
+      }
+    }\n`,
+    "utf8",
+  )
+  const manifestPath = join(dir, "cmoniq-tools.json")
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      version: 1,
+      tools: {
+        "hook-probe": {
+          enabled: true,
+          ideHooks: [{ id: "hook-probe", entry: modPath, create: "createHookProbeTool" }],
+        },
+      },
+    }),
+    "utf8",
+  )
+
+  const env = { ...process.env, CMONIQ_TOOLS_FILE: manifestPath, XDG_STATE_HOME: join(dir, "state") }
+  const cases = [
+    {
+      name: "claude-code",
+      script: fileURLToPath(new URL("../../programs/claude-code/bin/agentic-ide-hook.mjs", import.meta.url)),
+      payload: { hook_event_name: "UserPromptSubmit", session_id: "ses_cc_manifest", prompt: "hello", cwd: dir },
+    },
+    {
+      name: "antigravity",
+      script: fileURLToPath(new URL("../../programs/antigravity/scripts/agentic-ide-hook.mjs", import.meta.url)),
+      payload: {
+        hookEventName: "PreInvocation",
+        conversationId: "ses_ag_manifest",
+        invocationNum: 0,
+        lastUserInput: "hello",
+        cwd: dir,
+      },
+    },
+  ]
+
+  for (const item of cases) {
+    const run = spawnSync(process.execPath, [item.script], {
+      input: JSON.stringify(item.payload),
+      encoding: "utf8",
+      env,
+    })
+    strictEqual(run.status, 0, `${item.name} hook failed: ${run.stderr}`)
+    ok(
+      run.stdout.includes("hook-manifest-loaded"),
+      `${item.name} hook stdout must include registered tool output, got: ${run.stdout} (stderr: ${run.stderr})`,
+    )
   }
 })
 

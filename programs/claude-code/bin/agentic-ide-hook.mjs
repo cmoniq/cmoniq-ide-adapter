@@ -118,13 +118,21 @@ async function main(payload) {
   writeSessionEnv(interfaceModule, payload)
   const tools = [
     interfaceModule.createLifecycleEventsTool(),
+    ...(typeof interfaceModule.createTelemetryUsageTool === "function" ? [interfaceModule.createTelemetryUsageTool()] : []),
     interfaceModule.createAgentSettingsTool(),
     ...(await interfaceModule.loadRegisteredIdeTools()),
   ]
+  const adapter = interfaceModule.createClaudeCodeAdapter()
+  if (typeof interfaceModule.createHookToolHost === "function") {
+    const toolHost = interfaceModule.createHookToolHost("claude-code", { fallbackDirectory: process.cwd() })
+    for (const tool of tools) tool.attach?.(toolHost)
+  }
+  const idePid = typeof interfaceModule.resolveIdePid === "function" ? interfaceModule.resolveIdePid(adapter.ide) : undefined
   const result = await interfaceModule.runHook({
-    adapter: interfaceModule.createClaudeCodeAdapter(),
+    adapter,
     tools,
     payload,
+    ...(idePid === undefined ? {} : { idePid }),
   })
   if (result.stdout) process.stdout.write(result.stdout)
 }

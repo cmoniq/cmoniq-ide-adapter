@@ -26,11 +26,14 @@ const MAX_UNIX_SOCKET_PATH_BYTES = 96
 /** Scoped per-call environment keys forwarded safely from the thin hook client to the warm daemon. */
 export const FORWARDED_ENV_KEYS = [
   "CLAUDE_ENV_FILE",
+  "CODEX_HOME",
   "TASKYBARA_TASK_ID",
   "RATTORNEY_GUARD_MAIN",
   "RATTORNEY_GUARD_CHECKOUT",
   "RATTORNEY_CONTRACT_PUBLISH",
   "RATTORNEY_SESSION_ID",
+  "RATTORNEY_PROGRAM",
+  "CMONIQ_IDE",
   "RATTORNEY_STORE_TIMEOUT_MS",
   "RATTORNEY_CONFIG_DIR",
   "RATTORNEY_READ_BUDGET_DIR",

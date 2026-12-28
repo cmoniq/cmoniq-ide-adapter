@@ -38,7 +38,7 @@ and MCP calls.
 | IDE | Session & IDE hand-off |
 |---|---|
 | **OpenCode** | Sets `OPENCODE_SESSION_ID` in command environments (`ide-adapter` maps it to `opencode`). |
-| **Claude Code** | `ide-adapter` writes `RATTORNEY_SESSION_ID` into `CLAUDE_ENV_FILE` (`src/programs/claude-code-session-env.ts`), and Claude Code sets `CLAUDE_CODE_SESSION_ID` / `CLAUDECODE`. |
+| **Claude Code** | `ide-adapter` writes `RATTORNEY_SESSION_ID` and `RATTORNEY_PROGRAM=claude-code` into `CLAUDE_ENV_FILE` (`src/programs/claude-code-session-env.ts`), the warm hook daemon forwards `RATTORNEY_SESSION_ID`, `RATTORNEY_PROGRAM`, and `CMONIQ_IDE`, and Claude Code sets `CLAUDE_CODE_SESSION_ID` / `CLAUDECODE`. |
 | **Antigravity** | Recognizes `ANTIGRAVITY_CONVERSATION_ID` and `ANTIGRAVITY_AGENT`, process ancestry, and `session/<slug>` worktree branches on shell commands; shared global MCP servers still receive the conversation ID via explicit `session`. |
 | **Codex** | Sets `CODEX_THREAD_ID` (`ide-adapter` maps it to `codex`). |
 
@@ -48,6 +48,11 @@ and MCP calls.
 2. **Environment variables** (`AGENT_SESSION_VARIABLES` via `agentSessionOf(env)`) -> `source: "env"`.
 3. **Session-owned worktree branch** (`session/<slug>` in `cwd`; shared branches such as `main` never guess a session) -> `source: "worktree"`.
 4. **Refusal with guidance:** returns `{ ok: false, agenticIde?, instruction }` produced by `formatUnknownSessionInstruction(commandHint)`, telling the caller to name the session explicitly (e.g. `--session <session-id>` or `session: "<session-id>"`).
+
+**Headless and non-IDE invocations:** when a command supplies a session id outside any agentic IDE
+(for example `taskybara` setting `RATTORNEY_SESSION_ID` or a plain terminal passing `--session`)
+and process ancestry finds no IDE, `resolveCommandSession` returns `{ ok: true, sessionId, source }`
+with `agenticIde` omitted.
 
 **Limit:** a single long-lived global MCP server shared across multiple conversations (such as
 Antigravity Desktop's global `rattorney mcp`) runs outside session worktrees and learns the

@@ -50,6 +50,7 @@ export default {
     // the strategy of the worktree and removes the worktree whose branch has landed.
     const tools = [
       interfaceModule.createLifecycleEventsTool(),
+      ...(typeof interfaceModule.createTelemetryUsageTool === "function" ? [interfaceModule.createTelemetryUsageTool()] : []),
       interfaceModule.createAgentSettingsTool(),
       ...(await interfaceModule.loadRegisteredIdeTools()),
     ]

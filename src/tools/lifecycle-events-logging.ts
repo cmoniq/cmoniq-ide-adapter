@@ -158,7 +158,9 @@ export function rotateLifecycleEventsLog(logPath: string, keep: number): string 
   for (const old of archives.slice(keep)) {
     try {
       unlinkSync(old.path)
-    } catch {}
+    } catch {
+      // Best-effort archive pruning: ignore races if another rotation already removed the archive.
+    }
   }
 
   return archive

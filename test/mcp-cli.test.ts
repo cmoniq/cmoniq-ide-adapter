@@ -222,8 +222,14 @@ test("onlyWhenAbsent activates rizzstructions MCP when rattorney is disabled and
     assert.deepEqual(codexDesired, [])
 
     const badIde = captureCli(["mcp", "plan", "--ide", "vscode"], env)
-    assert.equal(badIde.code, 1)
-    assert.match(badIde.stderr, /Unknown IDE "vscode"/)
+    assert.equal(badIde.code, 2)
+    assert.match(badIde.stderr, /REFUSED:.*Unknown IDE "vscode"/)
+
+    const badMcpFlag = captureCli(["mcp", "wire", "--bogus"], env)
+    assert.equal(badMcpFlag.code, 2)
+    assert.match(badMcpFlag.stderr, /REFUSED:.*Unknown option "--bogus"/)
+    assert.match(badMcpFlag.stderr, /Valid options:/)
+    assert.match(badMcpFlag.stderr, /Way out:/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

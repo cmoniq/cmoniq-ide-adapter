@@ -6,6 +6,7 @@ import {
 } from "./changed-paths/changed-paths-tracker.js"
 import { dispatchEvent } from "./dispatcher.js"
 import type { Event } from "./events.js"
+import type { ToolHost } from "./host.js"
 import { createInterfaceLogger, type Logger } from "./logging.js"
 import { isRuntimeToggleEnabled } from "./runtime-toggles.js"
 import type { Tool } from "./tool.js"
@@ -20,6 +21,8 @@ export interface HookRunInput {
   readonly payload: unknown
   /** The PID of the IDE process that owns this session and its MCP servers, when known. */
   readonly idePid?: number
+  /** Optional host attached to every tool before dispatching this hook call (SRQ-AIA-018). */
+  readonly host?: ToolHost
   /** The logger of the run - the runner makes one when it is not given. */
   readonly logger?: Logger
   /** Environment checked for runtime toggles (`CMONIQ_DISABLED`, `CMONIQ_TOOLS_FILE`). */
@@ -114,6 +117,9 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
       input.idePid !== undefined && eventWithPaths.idePid === undefined
         ? { ...eventWithPaths, idePid: input.idePid }
         : eventWithPaths
+    if (input.host !== undefined) {
+      for (const tool of input.tools) tool.attach?.(input.host)
+    }
     const result = await dispatchEvent(
       enrichedEvent,
       input.tools,

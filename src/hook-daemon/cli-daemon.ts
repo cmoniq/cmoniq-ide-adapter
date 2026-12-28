@@ -7,6 +7,7 @@
  */
 import { DEFAULT_HOOK_DAEMON_IDLE_MS, HOOK_DAEMON_IDLE_ENV } from "./protocol.js"
 import { startHookDaemon } from "./server.js"
+import { HookDaemonAlreadyRunningError } from "./singleton-lock.js"
 
 function parseArgs(argv: readonly string[]): {
   socketPath: string
@@ -61,6 +62,9 @@ async function main(): Promise<void> {
   process.once("SIGINT", cleanup)
 }
 
-main().catch(() => {
+main().catch((err) => {
+  if (err instanceof HookDaemonAlreadyRunningError || (err as NodeJS.ErrnoException)?.code === "EALREADY") {
+    process.exit(0)
+  }
   process.exit(1)
 })

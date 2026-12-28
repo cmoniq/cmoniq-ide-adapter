@@ -65,6 +65,8 @@ export interface FocusWorkOptions {
   readonly env?: NodeJS.ProcessEnv
   /** The recorded focus of the session: a call that names only requests keeps its abilities. */
   readonly recorded?: WorkFocus
+  /** Active project handbook abilities (`target:<id>`) loaded in the session before focus was set. */
+  readonly activeTargets?: readonly string[]
   /** The clock, so that a test can hold the time still. */
   readonly now?: () => number
 }
@@ -92,20 +94,36 @@ export interface FocusWorkOutcome {
 /** Maximum fallback abilities shown when a catalog holds neither profiles nor domains. */
 const FALLBACK_MENU_LIMIT = 12
 
-/** Compact menu listing available focus profiles and craft domains from an ability catalog. */
+/** Compact menu listing available project handbooks, focus profiles, and craft domains from an ability catalog. */
 export function formatFocusMenu(catalog: AbilityCatalog): string {
+  const projects = catalog.abilities.filter((ability) => ability.startsWith("target:")).sort()
   const profiles = Object.keys(catalog.focusProfiles).sort()
   const domains = catalog.abilities.filter((ability) => ability.startsWith("domain:")).sort()
   const parts: string[] = []
+  if (projects.length > 0) parts.push(`Project handbooks: ${projects.join(", ")}.`)
   if (profiles.length > 0) parts.push(`Focus profiles: ${profiles.join(", ")}.`)
   if (domains.length > 0) parts.push(`Craft domains: ${domains.join(", ")}.`)
-  if (parts.length === 0 && catalog.abilities.length > 0) {
-    const sample = [...catalog.abilities].sort().slice(0, FALLBACK_MENU_LIMIT)
-    parts.push(`Abilities: ${sample.join(", ")}.`)
+  if (profiles.length === 0 && domains.length === 0) {
+    const others = catalog.abilities
+      .filter((ability) => !ability.startsWith("target:") && !ability.startsWith("use:"))
+      .sort()
+    if (others.length > 0) {
+      parts.push(`Abilities: ${others.slice(0, FALLBACK_MENU_LIMIT).join(", ")}.`)
+    }
   }
   parts.push("(Or pass none: true for trivial edits.)")
   return parts.join(" ")
 }
+
+/** What the agent reads before it calls the tool when the catalog defines no focus profiles. */
+const FOCUS_WORK_DESCRIPTION_NO_PROFILES = [
+  "Name the abilities the work of this session needs.",
+  "Pass explicit `abilities` as `<kind>:<id>`",
+  "(`domain:<id>`, `target:<id>`, `use:<id>`, `reminder:<id>`, `skill:<id>`),",
+  "or `none: true` for trivial edits needing no optional craft domain or skill.",
+  "Call it before the first edit of an unfocused request or when the work moves on;",
+  "the session is handed only what the focus names.",
+].join(" ")
 
 /** Dynamic `focus_work` tool description including available project handbooks, focus profiles, domains, or native skills. */
 export function focusWorkDescription(
@@ -114,20 +132,17 @@ export function focusWorkDescription(
 ): string {
   const catalog = resolveAbilityCatalog({ env, ide })
   if (!catalog) return FOCUS_WORK_DESCRIPTION
-  const hasMenu =
-    Object.keys(catalog.focusProfiles).length > 0 ||
-    catalog.abilities.length > 0
+  const hasProfiles = Object.keys(catalog.focusProfiles).length > 0
+  const hasMenu = hasProfiles || catalog.abilities.length > 0
   if (!hasMenu) return FOCUS_WORK_DESCRIPTION
-  const projects = catalog.abilities.filter((ability) => ability.startsWith("target:")).sort()
-  const others = catalog.abilities.filter((ability) => !projects.includes(ability))
-  const handbooks = projects.length > 0 ? `Project handbooks: ${projects.join(", ")}. ` : ""
-  return `${FOCUS_WORK_DESCRIPTION} Available — ${handbooks}${formatFocusMenu({ ...catalog, abilities: others })}`
+  const base = hasProfiles ? FOCUS_WORK_DESCRIPTION : FOCUS_WORK_DESCRIPTION_NO_PROFILES
+  return `${base} Available — ${formatFocusMenu(catalog)}`
 }
 
 /** Validate and resolve `profile`, `abilities`, `none`, and `requests` without persisting. */
 export function resolveFocusInput(
   args: unknown,
-  options: Pick<FocusWorkOptions, "validAbilities" | "focusProfiles" | "ide" | "env" | "recorded"> = {},
+  options: Pick<FocusWorkOptions, "validAbilities" | "focusProfiles" | "ide" | "env" | "recorded" | "activeTargets"> = {},
 ): FocusInputResolution {
   const record =
     typeof args === "object" && args !== null && !Array.isArray(args)
@@ -218,7 +233,25 @@ export function resolveFocusInput(
     }
   }
 
-  return { ok: true, abilities: combined, requests, isNone: false }
+  // Preserve active `target:*` project handbooks across `focus_work` calls that change only craft
+  // domains/profiles/skills without naming a replacement target.
+  const preservedTargets = combined.some((ability) => ability.startsWith("target:"))
+    ? []
+    : preservedTargetAbilities(options.recorded?.abilities, options.activeTargets, catalog.abilities)
+
+  return { ok: true, abilities: [...new Set([...preservedTargets, ...combined])], requests, isNone: false }
+}
+
+/** Valid `target:*` handbooks carried from the recorded focus (or active session handbooks) when unchanged. */
+function preservedTargetAbilities(
+  recorded: readonly string[] | undefined,
+  activeTargets: readonly string[] | undefined,
+  catalogAbilities: readonly string[],
+): string[] {
+  const valid = new Set(catalogAbilities)
+  const fromRecorded = (recorded ?? []).filter((ability) => ability.startsWith("target:") && valid.has(ability))
+  if (fromRecorded.length > 0) return fromRecorded
+  return (activeTargets ?? []).filter((ability) => ability.startsWith("target:") && valid.has(ability))
 }
 
 /**

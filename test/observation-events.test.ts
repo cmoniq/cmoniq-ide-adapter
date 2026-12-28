@@ -63,3 +63,20 @@ test("the observation of a compaction redacts a trigger it does not know", async
   strictEqual(event.kind, "observation")
   strictEqual(event.metrics.trigger, "unknown")
 })
+
+test("the observation of a compaction counts compact SRQ-HRN-101 section and landmark markers", () => {
+  const payload = {
+    ...readClaudeCodePayload("post-compact.json"),
+    compact_summary: [
+      "Informative note to all agents: section rizzstructions.skill skill:demo cmon-rizzstructions-111111111111",
+      "body",
+      "Informative note to all agents: end cmon-rizzstructions-111111111111",
+      "Informative note to all agents: landmark rattorney.message msg:1 cmon-rattorney-222222222222",
+      "squirrelevant recall cmon-rizzstructions-111111111111",
+    ].join("\n"),
+  }
+  const translation = createClaudeCodeAdapter().translate(payload)
+  ok(translation.ok && translation.event?.kind === "observation")
+  strictEqual(translation.event.metrics.landmarks, 2)
+  strictEqual(translation.event.metrics.recall_pointers, 1)
+})

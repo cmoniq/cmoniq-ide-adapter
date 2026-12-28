@@ -15,8 +15,14 @@ export const CLAUDE_ENV_FILE = "CLAUDE_ENV_FILE"
 /** The variable the commit gate reads to know the session a commit belongs to. */
 export const SESSION_ID_VARIABLE = "RATTORNEY_SESSION_ID"
 
+/** The variable tools read to know which agentic IDE owns a handed-off command (SRQ-AIA-012). */
+export const PROGRAM_VARIABLE = "RATTORNEY_PROGRAM"
+
+/** Canonical IDE name written alongside the Claude Code session id. */
+const CLAUDE_CODE_PROGRAM = "claude-code"
+
 /**
- * The session names itself in the file Claude Code reads.
+ * The session names itself and its agentic IDE in the file Claude Code reads.
  *
  * A file that cannot be written is no reason to break the session: the commit gate then sees
  * the commit as the commit of a person, which is the old behaviour.
@@ -24,7 +30,10 @@ export const SESSION_ID_VARIABLE = "RATTORNEY_SESSION_ID"
 export function writeSessionEnv(sessionId: string, envFile: string | undefined): void {
   if (!envFile || !sessionId) return
   try {
-    appendFileSync(envFile, `export ${SESSION_ID_VARIABLE}=${sessionId}\n`)
+    appendFileSync(
+      envFile,
+      `export ${SESSION_ID_VARIABLE}=${sessionId}\nexport ${PROGRAM_VARIABLE}=${CLAUDE_CODE_PROGRAM}\n`,
+    )
   } catch {
     // The session goes on without naming itself.
   }

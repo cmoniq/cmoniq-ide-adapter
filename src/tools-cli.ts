@@ -63,18 +63,20 @@ function parseToolsArgs(
     }
     if (arg === "--ide") {
       const raw = rest[index + 1]
-      if (!raw || raw.startsWith("--")) {
-        return { error: `Missing value for --ide. Valid IDEs: ${AGENTIC_IDES.join(", ")}.` }
+      if (!raw || raw.startsWith("-")) {
+        return { error: `Missing value for --ide. Valid IDEs: ${AGENTIC_IDES.join(", ")}. Way out: run "ide-adapter tools --help".` }
       }
       index += 1
       if (!isAgenticIde(raw)) {
-        return { error: `Unknown IDE "${raw}". Valid IDEs: ${AGENTIC_IDES.join(", ")}.` }
+        return { error: `Unknown IDE "${raw}". Valid IDEs: ${AGENTIC_IDES.join(", ")}. Way out: run "ide-adapter tools --help".` }
       }
       ide = raw
       continue
     }
-    if (arg.startsWith("--")) {
-      return { error: `Unknown option "${arg}".` }
+    if (arg.startsWith("-")) {
+      return {
+        error: `Unknown option "${arg}". Valid options: --ide <ide>, --json, --help, -h. Way out: run "ide-adapter tools --help".`,
+      }
     }
     if (tool !== undefined) {
       return { error: `Unexpected extra argument "${arg}". Pass at most one tool name.` }
@@ -152,8 +154,8 @@ export function runToolsCli(argv: readonly string[], env: NodeJS.ProcessEnv = pr
     return 0
   }
   if ("error" in parsed) {
-    process.stderr.write(`ERROR: ${parsed.error}\n${TOOLS_USAGE}`)
-    return 1
+    process.stderr.write(`REFUSED: ${parsed.error}\n${TOOLS_USAGE}`)
+    return 2
   }
 
   const registryPath = cmoniqToolsPath(env)

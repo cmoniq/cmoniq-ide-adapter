@@ -205,8 +205,10 @@ test("CLI prints usage and exits 0 on --help without side effects, and refuses u
     assert.equal(runCli(["-V"], env), 0)
     assert.equal(runCli(["settings", "--help"], env), 0)
     assert.equal(runCli(["settings", "approve", "--help"], env), 0)
-    assert.equal(runCli(["settings", "bogus", "--help"], env), 1)
-    assert.equal(runCli(["bogus", "--help"], env), 1)
+    assert.equal(runCli(["settings", "approve", "--dry-run"], env), 2)
+    assert.equal(runCli(["settings", "bogus", "--help"], env), 2)
+    assert.equal(runCli(["bogus", "--help"], env), 2)
+    assert.equal(runCli(["--version", "--bogus"], env), 2)
     assert.throws(() => readFileSync(join(home, ".claude", "settings.json"), "utf8"))
   } finally {
     rmSync(home, { recursive: true, force: true })

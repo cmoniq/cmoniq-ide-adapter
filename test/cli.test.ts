@@ -81,8 +81,8 @@ test("the group of the settings without a command answers with its own usage", (
 
 test("an unknown command of the group of the settings names the commands of the group", () => {
   const run = spawnSync(process.execPath, [CLI_PATH, "settings", "bogus"], { encoding: "utf8" })
-  assert.equal(run.status, 1)
-  assert.match(run.stderr, /Unknown settings subcommand "bogus"/)
+  assert.equal(run.status, 2)
+  assert.match(run.stderr, /REFUSED:.*Unknown settings subcommand "bogus"/)
   assert.match(run.stderr, /plan, approve, status, adopt/)
   assert.match(run.stderr, /^Usage: ide-adapter settings /m)
 })

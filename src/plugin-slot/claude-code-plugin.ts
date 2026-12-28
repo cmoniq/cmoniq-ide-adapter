@@ -80,6 +80,7 @@ function claudeCodeHooks(): SlotFile {
         PostCompact: [hook()],
         PostModelSwitch: [hook()],
         PostToolUseFailure: [hook("*")],
+        Stop: [hook()],
         StopFailure: [hook()],
         SubagentStart: [hook()],
         SubagentStop: [hook()],

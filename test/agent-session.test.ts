@@ -9,6 +9,7 @@ import {
   isAgentEnvironment,
   resolveCommandSession,
 } from "../src/index.js"
+import { FORWARDED_ENV_KEYS } from "../src/hook-daemon/protocol.js"
 
 test("agentSessionOf recognises the session variables of every supported IDE and the hand-off", () => {
   assert.deepEqual(AGENT_SESSION_VARIABLES, [
@@ -122,4 +123,84 @@ test("SRQ-AIA-012: resolveCommandSession returns sessionId and agenticIde for en
     assert.equal(unknown.instruction, formatUnknownSessionInstruction())
     assert.match(unknown.instruction, /--session <session-id>/)
   }
+})
+
+test("SRQ-AIA-012: resolveCommandSession returns both sessionId and agenticIde across all four IDEs for shell and MCP calls", () => {
+  const cases = [
+    { ide: "opencode" as const, env: { OPENCODE_SESSION_ID: "ses_oc" }, expectedSession: "ses_oc" },
+    {
+      ide: "claude-code" as const,
+      env: { RATTORNEY_SESSION_ID: "ses_cc", RATTORNEY_PROGRAM: "claude-code" },
+      expectedSession: "ses_cc",
+    },
+    { ide: "codex" as const, env: { CODEX_THREAD_ID: "thread_cx" }, expectedSession: "thread_cx" },
+    {
+      ide: "antigravity" as const,
+      env: { ANTIGRAVITY_CONVERSATION_ID: "conv_ag" },
+      expectedSession: "conv_ag",
+    },
+  ]
+
+  for (const entry of cases) {
+    const shellResult = resolveCommandSession({ env: entry.env })
+    assert.deepEqual(shellResult, {
+      ok: true,
+      sessionId: entry.expectedSession,
+      agenticIde: entry.ide,
+      source: "env",
+    })
+
+    const mcpResult = resolveCommandSession({
+      env: entry.env,
+      explicitSession: entry.expectedSession,
+    })
+    assert.deepEqual(mcpResult, {
+      ok: true,
+      sessionId: entry.expectedSession,
+      agenticIde: entry.ide,
+      source: "explicit",
+    })
+  }
+})
+
+test("SRQ-AIA-012: RATTORNEY_SESSION_ID-only headless/non-IDE env resolves sessionId without breaking, and uses process ancestry when running inside an IDE", () => {
+  // Headless batch worker (e.g. taskybara) or plain terminal sets RATTORNEY_SESSION_ID without IDE vars.
+  const headless = resolveCommandSession({
+    env: { RATTORNEY_SESSION_ID: "ses_taskybara-123" },
+  })
+  assert.deepEqual(headless, {
+    ok: true,
+    sessionId: "ses_taskybara-123",
+    source: "env",
+  })
+  assert.equal("agenticIde" in headless, false)
+
+  // Plain terminal --session without any IDE also succeeds with agenticIde omitted.
+  const plainCli = resolveCommandSession({
+    env: {},
+    explicitSession: "ses_cli_manual",
+  })
+  assert.deepEqual(plainCli, {
+    ok: true,
+    sessionId: "ses_cli_manual",
+    source: "explicit",
+  })
+  assert.equal("agenticIde" in plainCli, false)
+
+  // When running inside an agentic IDE whose env vars were stripped, process ancestry still recovers agenticIde.
+  const recovered = resolveCommandSession({
+    env: { RATTORNEY_SESSION_ID: "ses_stripped" },
+    resolveIdePid: (ide) => (ide === "claude-code" ? 9001 : undefined),
+  })
+  assert.deepEqual(recovered, {
+    ok: true,
+    sessionId: "ses_stripped",
+    agenticIde: "claude-code",
+    source: "env",
+  })
+
+  // Hook daemon forwards both session id and explicit IDE override variables.
+  assert.ok(FORWARDED_ENV_KEYS.includes("RATTORNEY_SESSION_ID"))
+  assert.ok(FORWARDED_ENV_KEYS.includes("RATTORNEY_PROGRAM"))
+  assert.ok(FORWARDED_ENV_KEYS.includes("CMONIQ_IDE"))
 })

@@ -104,8 +104,8 @@ const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
 manifest.version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 
-console.log(
+process.stdout.write(
   `pack_plugin: the plugin of ${program} ${manifest.version} is packed with its runtime at ` +
     `programs/${program}/runtime (version ${version}) and ${skills.placed.length} skills ` +
-    `(${skills.removed.length} removed)`,
+    `(${skills.removed.length} removed)\n`,
 )

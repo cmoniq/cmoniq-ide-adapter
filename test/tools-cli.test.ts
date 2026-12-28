@@ -136,12 +136,22 @@ test("ide-adapter tools refuses unknown tool, unknown IDE, and unknown flags wit
     assert.match(missingTool.stderr, /not registered/)
 
     const badIde = captureCli(["tools", "disable", "--ide", "cursor"], env)
-    assert.equal(badIde.code, 1)
-    assert.match(badIde.stderr, /Unknown IDE "cursor"/)
+    assert.equal(badIde.code, 2)
+    assert.match(badIde.stderr, /REFUSED:.*Unknown IDE "cursor"/)
 
     const badFlag = captureCli(["tools", "status", "--bogus"], env)
-    assert.equal(badFlag.code, 1)
-    assert.match(badFlag.stderr, /Unknown option "--bogus"/)
+    assert.equal(badFlag.code, 2)
+    assert.match(badFlag.stderr, /REFUSED:.*Unknown option "--bogus"/)
+    assert.match(badFlag.stderr, /Valid options:/)
+
+    const badShortFlag = captureCli(["tools", "disable", "-z"], env)
+    assert.equal(badShortFlag.code, 2)
+    assert.match(badShortFlag.stderr, /REFUSED:.*Unknown option "-z"/)
+    assert.match(badShortFlag.stderr, /Way out:/)
+
+    const badRoot = captureCli(["bogus"], env)
+    assert.equal(badRoot.code, 2)
+    assert.match(badRoot.stderr, /REFUSED:.*Unknown command "bogus"/)
 
     assert.equal(readFileSync(registryPath, "utf8"), original)
   } finally {

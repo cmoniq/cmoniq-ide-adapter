@@ -38,8 +38,14 @@ export interface ToolHost {
    * IDE knows where the session sits now, so the tool asks it.
    */
   resolveSessionDirectory(sessionId: string): Promise<string | undefined>
-  /** The MCP servers of the IDE - undefined when the IDE carries none. */
+  /** The MCP servers of the IDE - undefined when the IDE carries no live MCP host. */
   readonly mcp?: McpHost
+  /**
+   * Names of the MCP servers currently configured for this agentic IDE (read-only).
+   *
+   * Sorted alphabetically; empty when the IDE configuration is absent or unreadable.
+   */
+  listMcpServers?(): Promise<readonly string[]>
   /**
    * The messages of the session, when the IDE exposes them in-process.
    *

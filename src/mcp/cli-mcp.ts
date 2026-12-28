@@ -78,13 +78,15 @@ function parseMcpArgs(argv: readonly string[]): ParsedMcpArgs | { readonly error
     }
     if (arg === "--ide") {
       const raw = rest[index + 1]
-      if (!raw || raw.startsWith("--")) return { error: `Missing value for --ide. Valid IDEs: ${AGENTIC_IDES.join(", ")}.` }
+      if (!raw || raw.startsWith("-")) {
+        return { error: `Missing value for --ide. Valid IDEs: ${AGENTIC_IDES.join(", ")}. Way out: run "ide-adapter mcp --help".` }
+      }
       index += 1
       const parsed = raw.split(",").map((part) => part.trim()).filter(Boolean)
-      if (parsed.length === 0) return { error: `Empty --ide list. Valid IDEs: ${AGENTIC_IDES.join(", ")}.` }
+      if (parsed.length === 0) return { error: `Empty --ide list. Valid IDEs: ${AGENTIC_IDES.join(", ")}. Way out: run "ide-adapter mcp --help".` }
       for (const item of parsed) {
         if (!isAgenticIde(item)) {
-          return { error: `Unknown IDE "${item}". Valid IDEs: ${AGENTIC_IDES.join(", ")}.` }
+          return { error: `Unknown IDE "${item}". Valid IDEs: ${AGENTIC_IDES.join(", ")}. Way out: run "ide-adapter mcp --help".` }
         }
       }
       ides = [...new Set([...(ides ?? []), ...(parsed as AgenticIde[])])]
@@ -92,12 +94,14 @@ function parseMcpArgs(argv: readonly string[]): ParsedMcpArgs | { readonly error
     }
     if (arg === "--tool") {
       const raw = rest[index + 1]
-      if (!raw || raw.startsWith("--")) return { error: "Missing value for --tool." }
+      if (!raw || raw.startsWith("-")) return { error: 'Missing value for --tool. Way out: run "ide-adapter mcp --help".' }
       index += 1
       tool = raw.trim()
       continue
     }
-    return { error: `Unknown option "${arg}".` }
+    return {
+      error: `Unknown option "${arg}". Valid options: --ide <ides>, --tool <name>, --dry-run, --json, --help, -h. Way out: run "ide-adapter mcp --help".`,
+    }
   }
   return { subcommand, ides, tool, dryRun, json }
 }
@@ -133,8 +137,8 @@ export function runMcpCli(argv: readonly string[], env: NodeJS.ProcessEnv = proc
     return 0
   }
   if ("error" in parsed) {
-    process.stderr.write(`ERROR: ${parsed.error}\n${MCP_USAGE}`)
-    return 1
+    process.stderr.write(`REFUSED: ${parsed.error}\n${MCP_USAGE}`)
+    return 2
   }
 
   const targetIdes = resolveTargetIdes(parsed.ides, env)

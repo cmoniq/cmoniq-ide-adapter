@@ -106,7 +106,9 @@ test("the slot of Claude Code holds the manifest, the hooks and the script of th
 
     const hooks = JSON.parse(readFileSync(join(root, "hooks", "hooks.json"), "utf8"))
     assert.ok(hooks.hooks.SessionStart)
+    assert.ok(hooks.hooks.Stop)
     assert.match(hooks.hooks.SessionStart[0].hooks[0].command, /agentic-ide-hook\.mjs/)
+    assert.match(hooks.hooks.Stop[0].hooks[0].command, /agentic-ide-hook\.mjs/)
 
     const script = readFileSync(join(root, "bin", "agentic-ide-hook.mjs"), "utf8")
     assert.match(script, /createClaudeCodeAdapter/)

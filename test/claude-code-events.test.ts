@@ -25,6 +25,7 @@ const FIXTURES: readonly { readonly file: string; readonly kind: Event["kind"] }
   { file: "post-compact.json", kind: "observation" },
   { file: "post-model-switch.json", kind: "observation" },
   { file: "post-tool-use-failure.json", kind: "observation" },
+  { file: "stop.json", kind: "observation" },
   { file: "stop-failure.json", kind: "observation" },
   { file: "subagent-start.json", kind: "observation" },
   { file: "subagent-stop.json", kind: "observation" },
@@ -140,4 +141,13 @@ test("the result of an MCP call is the text of its content blocks", () => {
   })
   ok(translation.ok && translation.event?.kind === "tool.after")
   strictEqual(translation.event.result, '{"total": 7}\nsecond block')
+})
+
+test("Stop translates to a redacted observation without leaking assistant prose (SRQ-AIA-008)", () => {
+  const payload = readClaudeCodePayload("stop.json")
+  const translation = translateClaudeCodePayload(payload)
+  ok(translation.ok && translation.event?.kind === "observation")
+  strictEqual(translation.event.hook, "Stop")
+  deepStrictEqual(translation.event.metrics, { stop_hook_active: "false" })
+  strictEqual(JSON.stringify(translation.event.metrics).includes("Finished the requested change"), false)
 })

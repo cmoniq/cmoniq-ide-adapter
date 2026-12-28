@@ -44,6 +44,12 @@ One tool does everything: it starts a request, switches to the next one, and jud
 - **Arguments:** a named `profile` from the ability catalog, explicit `abilities` (`<kind>:<id>`), both
   combined, or explicit `none: true` for trivial edits needing no optional craft domain or skill, plus
   optional `requests` (open request ids).
+- **Preserving active project handbooks (`target:*`):** when a `focus_work` or `read_request.focus` call
+  names only craft domains, focus profiles, or skills without naming a replacement `target:*`,
+  `ide-adapter` automatically preserves valid active `target:*` project handbooks from the recorded focus
+  (or from the session's active handbooks via `activeTargets` / harness status). Naming a replacement
+  `target:*` switches cleanly without keeping the earlier target, and explicit `none: true` clears the
+  ability list to empty.
 - **Zero extra round-trip on `read_request`:** when `rattorney` is active and an ability catalog exists,
   `read_request` also accepts the same optional `focus` object (`{ profile?, abilities?, none? }`),
   validating atomically before saving and binding the resolved focus to the raised request ids.
@@ -51,11 +57,16 @@ One tool does everything: it starts a request, switches to the next one, and jud
   binds the focus to the currently open request ids automatically.
 - **The current request:** `focus_work` with `requests` alone names the request the agent works on now and
   keeps the abilities of the focus. `rattorney` refuses an id that is no open request of the session, asks
-  for the current request while several are open and none is named, and moves the focus to the rest of the
-  message once the named requests are validated (`SRQ-RAT-192`). The list of active requests marks it.
+  for the current request while several are open, none is named, and the session already holds an active
+  focus covering an open request (or a task-focus lock) — staying silent while unfocused so it does not
+  prompt an invalid `requests`-only call — and moves the focus to the rest of the message once the named
+  requests are validated (`SRQ-RAT-192`). The list of active requests marks it.
 - **Validation, visible menu & native IDE skill fallback (`SRQ-AIA-013`):** an unknown profile or
-  ability is refused with the valid list, and `focusWorkDescription(env, ide)` dynamically lists
-  available project handbooks, focus profiles, craft domains, or native skills. A project is a
+  ability is refused with the valid list, and `focusWorkDescription(env, ide)` / `formatFocusMenu(catalog)`
+  dynamically list available project handbooks (`target:*`), focus profiles, craft domains, or fallback
+  abilities (omitting `Pass a named profile` guidance from `focusWorkDescription`, `profile: "<profile>"`
+  from call hints, and the `profile` property from `focus_work` and `read_request.focus` MCP input schemas
+  when the ability catalog defines no focus profiles). A project is a
   valid name only where it has something to deliver: `target:<id>` needs a project handbook,
   `use:<id>` a usage manual. An explicit `none: true` is answered before the catalog is read, so
   a session that needs no optional craft domain or skill records an empty focus even when the machine
@@ -90,10 +101,15 @@ Compactions, reads, searches, and long refactors on the same focused request do 
 ### Enforcement
 
 - **With rattorney (`SRQ-RAT-175`):** writes are gated at **write time** on real work boundaries only.
-  Reads, requirement lookups, and chat-only turns stay completely ungated. When a reading opens requests
-  without a focus (and no `taskFocus` lock holds), the reading answer includes a compact one-line menu
-  reminder. Any detected write while focus is missing or stale is refused with the instruction to call
-  `focus_work` plus the compact profile/domain menu, and logged as `rattorney.focus.refused`.
+  Reads, requirement lookups, chat-only turns, and scratch `/tmp`-only shell writes outside the
+  repository and working directory (non-opaque, non-process-signalling, including read-only `oxlint`,
+  `biome`, and `eslint` checks) stay ungated. When a reading opens requests without a focus (and no
+  `taskFocus` lock holds), the reading answer includes an actionable reminder stating that writes are
+  refused until focus is set, a concrete `focus_work(...)` call snippet (omitting `profile` when the
+  catalog defines no focus profiles), and the compact catalog menu (project handbooks, focus profiles,
+  and craft domains). Any detected workspace, working-directory, or opaque write while focus is missing
+  or stale is refused with the instruction to call `focus_work` plus the same menu, and logged as
+  `rattorney.focus.refused`.
 - **Without rattorney (`SRQ-RIZ-074`):** rizzstructions refuses a write while the session has no focus.
 - **One answer to "does this command write?":** both gates ask `shellCommandWrites` of ide-adapter, which reads
   a command the way a shell does. A program whose effect nobody can see (`python3 build.py`) counts as a write,

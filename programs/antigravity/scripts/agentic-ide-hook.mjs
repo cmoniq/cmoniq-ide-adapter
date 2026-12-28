@@ -55,12 +55,23 @@ function readPayload() {
   }
 }
 
+/** Normalize Windows UNC/drive WSL paths so Antigravity hooks enter the matching Linux workspace. */
+function normalizeWorkspacePath(raw) {
+  if (process.platform === "win32") return raw
+  const unc = raw.match(/^(?:\\\\|\/\/)wsl(?:\.localhost|\$)[\\/][^\\/]+([\\/].*)?$/i)
+  if (unc) return (unc[1] || "/").replaceAll("\\", "/")
+  const drv = raw.match(/^([A-Za-z]):[\\/](.*)$/)
+  if (drv) return `/mnt/${drv[1].toLowerCase()}/${drv[2].replaceAll("\\", "/")}`
+  return raw
+}
+
 /** Switch the hook process into the session workspace before tools inspect process.cwd(). */
 function enterWorkspace(payload) {
   if (!payload || typeof payload !== "object" || typeof payload.cwd !== "string" || !payload.cwd) return
-  if (!existsSync(payload.cwd)) return
+  const target = normalizeWorkspacePath(payload.cwd)
+  if (!existsSync(target)) return
   try {
-    process.chdir(payload.cwd)
+    process.chdir(target)
   } catch {
     // Keep the inherited working directory if the workspace path cannot be entered.
   }
@@ -72,13 +83,21 @@ async function main() {
   const interfaceModule = await loadInterfaceModule()
   const tools = [
     interfaceModule.createLifecycleEventsTool(),
+    ...(typeof interfaceModule.createTelemetryUsageTool === "function" ? [interfaceModule.createTelemetryUsageTool()] : []),
     interfaceModule.createAgentSettingsTool(),
     ...(await interfaceModule.loadRegisteredIdeTools()),
   ]
+  const adapter = interfaceModule.createAntigravityAdapter()
+  if (typeof interfaceModule.createHookToolHost === "function") {
+    const toolHost = interfaceModule.createHookToolHost("antigravity", { fallbackDirectory: process.cwd() })
+    for (const tool of tools) tool.attach?.(toolHost)
+  }
+  const idePid = typeof interfaceModule.resolveIdePid === "function" ? interfaceModule.resolveIdePid(adapter.ide) : undefined
   const result = await interfaceModule.runHook({
-    adapter: interfaceModule.createAntigravityAdapter(),
+    adapter,
     tools,
     payload,
+    ...(idePid === undefined ? {} : { idePid }),
   })
   if (result.stdout) process.stdout.write(result.stdout)
 }
