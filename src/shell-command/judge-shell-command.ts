@@ -24,8 +24,9 @@ import {
   gitSettingNamesProgram,
 } from "./known-commands.js"
 import { innerCommands, readShellText, type ShellText } from "./read-shell-text.js"
-import { shellWords, splitShellCommands } from "./split-shell-parts.js"
+import { shellWordDetails, shellWords, splitShellCommands } from "./split-shell-parts.js"
 import { takeRedirections } from "./take-redirections.js"
+import { isWslProgram, wslCommandWrites } from "./wsl-commands.js"
 
 /** Says that commands the shell runs one after another never count for the caller. */
 type Exemption = (commands: readonly string[]) => boolean
@@ -40,21 +41,23 @@ const DEEPEST_NESTING = 50
  */
 export function shellCommandWrites(command: string, isExempt: Exemption = () => false): boolean {
   const read = readShellText(command)
-  return read === undefined || writes(read, isExempt)
+  return read === undefined || writes(read, isExempt, 0)
 }
 
-function writes(read: ShellText, isExempt: Exemption): boolean {
+function writes(read: ShellText, isExempt: Exemption, depth: number): boolean {
+  if (depth >= DEEPEST_NESTING) return true
   const commands = splitShellCommands(read.text)
-  const inner = innerCommands(read).some((one) => writes(one, isExempt))
-  return inner || (!isExempt(commands) && commands.some((command) => commandWrites(command)))
+  const inner = innerCommands(read).some((one) => writes(one, isExempt, depth + 1))
+  return inner || (!isExempt(commands) && commands.some((command) => commandWrites(command, depth, isExempt)))
 }
 
 /** Whether one command writes, by its name, its arguments and its redirections. */
-export function commandWrites(command: string, depth = 0): boolean {
+export function commandWrites(command: string, depth = 0, isExempt: Exemption = () => false): boolean {
   const taken = takeRedirections(command)
   // A redirection of a form nobody knows here may write a file.
   if (!taken || taken.targets.some((target) => target !== "/dev/null")) return true
-  const words = shellWords(taken.command)
+  const wordDetails = shellWordDetails(taken.command)
+  const words = wordDetails.map((word) => word.value)
   // A setting of git in the environment of the command runs a program, as a setting on the
   // command does.
   if (gitEnvironmentRunsProgram(words, depth)) return true
@@ -62,9 +65,23 @@ export function commandWrites(command: string, depth = 0): boolean {
   if (!invocation) return false
   // `env -S` runs the command of its text; the text is read as a shell reads it.
   if (invocation.split !== undefined) {
-    return depth >= DEEPEST_NESTING || commandWrites(invocation.split, depth + 1)
+    return depth >= DEEPEST_NESTING || commandWrites(invocation.split, depth + 1, isExempt)
   }
-  const { name, args } = invocation
+  const { name, args, argOffset } = invocation
+  if (isWslProgram(name)) {
+    const argDetails = argOffset === undefined ? [] : wordDetails.slice(argOffset)
+    return wslCommandWrites(args, argDetails, depth, DEEPEST_NESTING, {
+      judgeScript: (script, nextDepth) => {
+        const innerRead = readShellText(script)
+        return innerRead === undefined || writes(innerRead, isExempt, nextDepth)
+      },
+      judgeDirect: (innerName, innerArgs, nextDepth) => judgeDirectInvocation(innerName, innerArgs, nextDepth),
+    })
+  }
+  return judgeDirectInvocation(name, args, depth)
+}
+
+function judgeDirectInvocation(name: string, args: string[], depth: number): boolean {
   if (name === "command") return false
   if (KNOWN_WRITE_COMMANDS.has(name)) return true
   if (name === "git") return gitWrites(args, depth)
@@ -85,6 +102,8 @@ export interface Invocation {
   name: string
   /** The arguments of the command, without the name. */
   args: string[]
+  /** Index in the input word list where `args[0]` begins (absent when `split` is set). */
+  argOffset?: number
   /** The text of `env -S`, when the wrapper runs the command that the text holds. */
   split?: string
 }
@@ -107,8 +126,8 @@ export function unwrapInvocation(words: string[]): Invocation | undefined {
   while (i < words.length) {
     const name = programName(words[i])
     const args = words.slice(i + 1)
-    if (!WRAPPER_COMMANDS.has(name)) return { name, args }
-    if (name === "command" && args.some((a) => a === "-v" || a === "-V")) return { name, args }
+    if (!WRAPPER_COMMANDS.has(name)) return { name, args, argOffset: i + 1 }
+    if (name === "command" && args.some((a) => a === "-v" || a === "-V")) return { name, args, argOffset: i + 1 }
     // `env -S` holds the command in its text: `env -S "rm x"` runs `rm` with the argument `x`.
     if (name === "env") {
       const split = envSplitText(args)

@@ -1,6 +1,7 @@
 /** The plugin in Codex: a marketplace that Codex adds, copies and lets the user trust. */
 import { join } from "node:path"
 import {
+  CODEX_ACTIVATION_STEP,
   CODEX_TRUST_EXPIRED,
   CODEX_TRUST_STEP,
   codexCachedPluginFiles,
@@ -43,4 +44,5 @@ export const CODEX_PLUGIN: IdePluginDescription = {
       readApprovals: (env) => readCodexPluginTrustHashes(codexConfigPath(env), CODEX_PLUGIN_REF),
     },
   ],
+  activationStep: CODEX_ACTIVATION_STEP,
 }

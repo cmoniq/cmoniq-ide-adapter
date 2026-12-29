@@ -13,10 +13,18 @@ test("every agentic IDE has a description with the same entries", () => {
   for (const ide of AGENTIC_IDES) {
     assert.deepEqual(
       Object.keys(IDE_PLUGIN_DESCRIPTIONS[ide]).sort(),
-      ["listEvidencePaths", "listExtraCopies", "listSlotFiles", "pluginArea", "registration", "slotRoot", "userSteps"],
+      ["activationStep", "listEvidencePaths", "listExtraCopies", "listSlotFiles", "pluginArea", "registration", "slotRoot", "userSteps"],
       ide,
     )
   }
+})
+
+test("every agentic IDE names the step that brings a new plugin into a session that already runs", () => {
+  const steps = AGENTIC_IDES.map((ide) => IDE_PLUGIN_DESCRIPTIONS[ide].activationStep)
+  for (const step of steps) assert.match(step, /\S/)
+  assert.equal(new Set(steps).size, steps.length, "the IDEs differ, so no step is a copy of another one")
+  assert.match(IDE_PLUGIN_DESCRIPTIONS["claude-code"].activationStep, /\/reload-plugins/)
+  assert.match(IDE_PLUGIN_DESCRIPTIONS.codex.activationStep, /codex resume --last.*\/hooks/)
 })
 
 test("the code that all IDEs share names no IDE", () => {

@@ -24,6 +24,14 @@ import { MARKETPLACE_NAME, PLUGIN_NAME, type SlotFile } from "./slot-layout.js"
 /** What the developer does once, so that Codex runs the hooks of the plugin. */
 export const CODEX_TRUST_STEP = `start codex, type /hooks and trust the hooks of ${PLUGIN_NAME}`
 
+/**
+ * What the developer does so that a conversation that already runs uses the hooks.
+ *
+ * Codex skips hooks that nobody trusted, and its docs do not say that a running conversation loads
+ * new ones. A restart into the same conversation works in both cases.
+ */
+export const CODEX_ACTIVATION_STEP = `quit codex, start it again with "codex resume --last", type /hooks and trust the hooks of ${PLUGIN_NAME}`
+
 /** What the developer is told when the hooks changed after the developer had trusted them. */
 export const CODEX_TRUST_EXPIRED =
   "Codex hook trust in config.toml is stale - re-trust in ChatGPT app (Settings > Hooks) and Codex CLI (/hooks)"

@@ -70,7 +70,7 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `shellCommandWrites(command, isExempt?)` | Judge a shell command the way a shell reads it (quotes, escapes, substitutions, heredocs, redirections): `true` when it creates, changes or deletes something, or runs a program whose effect nobody can see - the command in the text of `env -S` and the program in a setting of `git -c` among them. Every tool that gates writes gets the same answer apart from the commands that the tool explicitly exempts via `isExempt` |
 | `readShellText(command)`, `splitShellCommands(text)`, `shellWords(command)`, `takeRedirections(command)`, `unwrapInvocation(words)` | The parts of that reader: a command without its substitutions and heredocs, its single commands, their words and redirections, and the program behind a wrapper such as `timeout` or `env` |
 | `isWritingTool(tool)`, `isShellTool(tool)`, `mcpServerOf(tool)`, `shellCommandOf(input)` | Recognize a tool that writes a file or runs a command under its name in any IDE, the MCP server of a tool, and the command in the arguments of a call |
-| `installIdePlugin(options?)` | Install the `cmoniq-ide-adapter` plugin slot into detected IDEs without mutating existing IDE settings |
+| `installIdePlugin(options?)` | Install the `cmoniq-ide-adapter` plugin slot into detected IDEs without mutating existing IDE settings; an older version that replaces a newer one is installed with a `WARNING:` on stderr |
 | `inspectIdePlugins(options?)` | Read-only check of plugin slot status across installed IDEs |
 | `checkClaudeToolSearchEnv(env?)` | Advisory diagnostic warning when `ANTHROPIC_BASE_URL` targets a non-Anthropic endpoint without `ENABLE_TOOL_SEARCH=false` |
 | `createOpenCodeProgram(ctx)` | Register OpenCode hooks, bus event translation, and log rotation; returns teardown |
@@ -147,6 +147,10 @@ ide-adapter doctor [--json]                           # check IDE plugin slots a
 `--help` and `-h` print the usage of the command line on stdout and exit 0; every group (`settings`, `mcp`, `tools`, `doctor`) answers them with its own usage.
 
 OpenCode's `opencode.json` is never mutated by `settings approve` or `mcp wire`; both report drift so git-managed configs stay untouched.
+
+When an agent runs the approval, you decide: Claude Code, Antigravity and OpenCode ask you first and show the entries that would be added and removed. Codex cannot ask, so the call is refused there. This holds for `settings approve` of every Cmoniq tool, for example `rizzstructions ide settings approve`, and for a `wotter` plan with `--approve-settings`. Only the command that the agent calls is read: an approval inside a script file, in another language or put together while the command runs is not recognised.
+
+An agent cannot write the approved entries itself: a tool call that edits `~/.config/cmoniq/agent-settings.lock.json` is refused, and so is a shell command that names the file and can write. `cat ~/.config/cmoniq/agent-settings.lock.json` runs; a command with the full path of the file is always refused. The check stops mistakes, not intent: for example, it does not recognise a script file, a command on the whole folder, a pattern such as `agent-settings.*`, or any file but the first in a Codex patch.
 
 <!-- generated: public-kit.readme-footer -->
 ## Documentation

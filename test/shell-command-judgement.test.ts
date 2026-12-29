@@ -135,6 +135,41 @@ test("a command nested too deeply counts as a write and ends no program", () => 
   for (const opener of ["$(", "$((", "${x:-", '"${x:-', "("]) assert.equal(shellCommandWrites(`echo ${opener.repeat(20_000)}`), true, opener)
 })
 
+test("wsl invocations unwrap read-only bash -ic/-lc and direct reads while failing closed on writes and expansions", () => {
+  const reads = [
+    "wsl bash -ic 'git log --oneline -3'",
+    "wsl bash -lc 'cd /repo && git diff --stat'",
+    "wsl.exe -d Ubuntu -u simon --cd /repo bash -ilc 'git status'",
+    "wsl --distribution=Ubuntu -- bash --login -c 'journalctl --user -n 10 --no-pager'",
+    'wsl bash -ic "cd \\$HOME/repo && git log -n 2"',
+    "wsl -e git status",
+    "wsl git log --oneline -3",
+    "wsl --help",
+  ]
+  const writes = [
+    "wsl",
+    "wsl -d Ubuntu",
+    "wsl --shutdown",
+    "wsl --terminate Ubuntu",
+    "wsl bash",
+    "wsl bash script.sh",
+    "wsl bash --rcfile evil.sh -ic 'git log'",
+    "wsl bash -ic 'rm -rf /tmp/x'",
+    "wsl bash -lc 'cd /repo && git commit -m x'",
+    "wsl bash -ic 'echo hi > out.txt'",
+    "wsl bash -ic 'git log' > out.txt",
+    'wsl bash -ic "git log $REV"',
+    'wsl bash -ic "echo \\$(rm x)"',
+    'wsl bash -ic "cd \\\\$HOME && git log"',
+    "wsl bash -ic 'git log' extra",
+    "wsl git status '; rm x'",
+    "wsl -e rm -rf /tmp/x",
+    "wsl rm -rf /tmp/x",
+  ]
+  assert.deepEqual(reads.filter((command) => shellCommandWrites(command)), [], "expected wsl reads")
+  assert.deepEqual(writes.filter((command) => !shellCommandWrites(command)), [], "expected wsl writes")
+})
+
 test("the spelling of an IDE does not matter for the name of a tool", () => {
   for (const tool of ["Write", "Edit", "MultiEdit", "NotebookEdit", "apply-patch", "write_to_file"]) assert.equal(isWritingTool(tool), true, tool)
   for (const tool of ["Bash", "shell", "run_command"]) assert.equal(isShellTool(tool), true, tool)

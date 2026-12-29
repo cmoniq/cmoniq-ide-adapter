@@ -2,6 +2,26 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.16.0 - 2026-12-29
+
+### Added
+
+- Each IDE plugin description names the step that activates the plugin in a running session (`activationStep`).
+- When a tool replaces the shared IDE plugin with an older version of ide-adapter, a warning names both versions and the folder of the newer one. The plugin is still installed.
+- Add `isIdeEnabledInRegistry` and `detectEnabledIdes` so Cmoniq tools skip IDEs disabled in `cmoniq-tools.json`.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-config` `^0.10.0`.
+
+### Fixed
+
+- Read-only commands inside `wsl bash -ic` and `wsl bash -lc` no longer count as writes.
+- An agent that approves permissions through another Cmoniq tool, for example with `rizzstructions ide settings approve`, or with a `wotter` plan that has `--approve-settings`, now needs your answer. Until now, only `ide-adapter settings approve` asked.
+- An agent that changes `~/.config/cmoniq/agent-settings.lock.json`, the file with the approved permissions, is now refused however it spells the folder, for example with `~`, with `$HOME`, or after `cd`. Until now, only the full path was refused.
+- Start IDE plugin registration commands safely on Windows through `@cmoniq/cmoniq-config`'s `.cmd`/`.bat` spawn helpers.
+- Hint exact ability names and empty-profile options when a requested focus profile is unknown.
+
 ## 0.15.0 - 2026-12-28
 
 ### Added

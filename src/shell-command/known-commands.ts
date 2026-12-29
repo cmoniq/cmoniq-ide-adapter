@@ -51,6 +51,9 @@ export const KNOWN_WRITE_COMMANDS = new Set([
 /** The commands that run the command that follows them instead of doing a thing of their own. */
 export const WRAPPER_COMMANDS = new Set(["timeout", "time", "nice", "env", "command", "nohup", "stdbuf"])
 
+/** The shells whose words can hold a script of their own, as in `bash -c "<script>"`. */
+export const SCRIPT_SHELLS = new Set(["bash", "sh", "zsh", "dash", "pwsh", "powershell", "powershell.exe", "cmd", "cmd.exe"])
+
 /** The flags of the wrappers that carry a value of their own. */
 export const WRAPPER_VALUE_FLAGS: Record<string, Set<string>> = {
   timeout: new Set(["-k", "--kill-after", "-s", "--signal"]),

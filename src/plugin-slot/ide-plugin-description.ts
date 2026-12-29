@@ -42,6 +42,8 @@ export interface IdePluginDescription {
   readonly registration: IdePluginRegistration
   /** What the user still has to do. */
   readonly userSteps: readonly IdePluginUserStep[]
+  /** What the user does so that a session that already runs uses the plugin that was just installed. */
+  readonly activationStep: string
 }
 
 /** The IDE needs no file outside of the slot. */

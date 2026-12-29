@@ -1,5 +1,5 @@
 /** The run of the commands with which an IDE registers a plugin. */
-import { spawnSync } from "node:child_process"
+import { spawnSyncCommand } from "@cmoniq/cmoniq-config"
 
 /** The longest time one command of an IDE may take. */
 export const REGISTRATION_COMMAND_TIMEOUT_MS = 60_000
@@ -27,7 +27,13 @@ export function runRegistrationCommands(
   const timeoutMs = options.timeoutMs ?? REGISTRATION_COMMAND_TIMEOUT_MS
   for (const [program, ...args] of commands) {
     const commandLine = [program, ...args].join(" ")
-    const run = spawnSync(program, args, { env, encoding: "utf8", timeout: timeoutMs })
+    let run
+    try {
+      run = spawnSyncCommand(program, args, { env, encoding: "utf8", timeout: timeoutMs })
+    } catch (error) {
+      const cause = error instanceof Error ? error.message : String(error)
+      return `${commandLine} failed (${cause})`
+    }
     if (run.status === 0) continue
     const answer = `${run.stderr ?? ""}${run.stdout ?? ""}`.trim().slice(0, FAILURE_DETAIL_LENGTH)
     const errorCode = (run.error as NodeJS.ErrnoException | undefined)?.code

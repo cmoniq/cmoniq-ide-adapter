@@ -10,9 +10,11 @@ import {
   CODEX_PLUGIN_REF,
   codexCachedPluginFiles,
   codexConfigPath,
+  detectEnabledIdes,
   detectInstalledIdes,
   inspectIdePlugins,
   installIdePlugin,
+  isIdeEnabledInRegistry,
   pluginSlotRoot,
 } from "../src/index.js"
 
@@ -324,6 +326,43 @@ test("claudeCodeCachedPluginFiles maps cached installPath from installed_plugins
     const cachedHook = readFileSync(join(cacheRoot, "bin", "agentic-ide-hook.mjs"), "utf8")
     assert.match(cachedHook, /file:\/\/\/fake\/dist\/src\/index\.js/)
     assert.match(cachedHook, /cwd:\s*tmpdir\(\)/, "warm hook daemon must spawn outside session worktrees")
+  } finally {
+    fix.cleanup()
+  }
+})
+
+test("detectEnabledIdes excludes IDEs disabled in cmoniq-tools.json globally or per-tool while ignoring runtime kill switches", () => {
+  const fix = fixture()
+  try {
+    mkdirSync(join(fix.home, ".claude", "plugins"), { recursive: true })
+    mkdirSync(join(fix.home, ".codex"), { recursive: true })
+    writeFileSync(join(fix.home, ".codex", "installation_id"), "test-id\n", "utf8")
+    assert.deepEqual(detectInstalledIdes(fix.env), ["claude-code", "codex"])
+    assert.deepEqual(detectEnabledIdes(fix.env), ["claude-code", "codex"])
+
+    const toolsPath = fix.env.CMONIQ_TOOLS_FILE!
+    mkdirSync(dirname(toolsPath), { recursive: true })
+    writeFileSync(
+      toolsPath,
+      JSON.stringify({
+        version: 1,
+        enabled: false,
+        ides: { codex: { enabled: false } },
+        tools: { rattorney: { ides: { "claude-code": false } } },
+      }),
+      "utf8",
+    )
+
+    assert.deepEqual(detectInstalledIdes(fix.env), ["claude-code", "codex"])
+    assert.deepEqual(detectEnabledIdes({ ...fix.env, CMONIQ_DISABLED: "1" }), ["claude-code"])
+    assert.deepEqual(detectEnabledIdes(fix.env, "rizzstructions"), ["claude-code"])
+    assert.deepEqual(detectEnabledIdes(fix.env, "rattorney"), [])
+    assert.equal(isIdeEnabledInRegistry({ version: 1, ides: { codex: { enabled: false } }, tools: {} }, "codex"), false)
+    assert.equal(isIdeEnabledInRegistry({ version: 1, ides: { codex: { enabled: false } }, tools: {} }, "claude-code"), true)
+
+    // Malformed registry fails open to detectInstalledIdes.
+    writeFileSync(toolsPath, "{ not-json", "utf8")
+    assert.deepEqual(detectEnabledIdes(fix.env), ["claude-code", "codex"])
   } finally {
     fix.cleanup()
   }

@@ -170,4 +170,5 @@ export const CLAUDE_CODE_PLUGIN: IdePluginDescription = {
   listExtraCopies: claudeCodeCachedPluginFiles,
   registration: NO_REGISTRATION,
   userSteps: [],
+  activationStep: "type /reload-plugins",
 }

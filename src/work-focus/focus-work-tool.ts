@@ -210,8 +210,7 @@ export function resolveFocusInput(
     if (!Object.prototype.hasOwnProperty.call(catalog.focusProfiles, profile)) {
       const validProfiles = Object.keys(catalog.focusProfiles).sort()
       const listed = validProfiles.length > 0 ? validProfiles.join(", ") : "(none)"
-      const sameName = catalog.abilities.filter((ability) => ability.slice(ability.indexOf(":") + 1) === profile)
-      const wayOut = sameName.length > 0 ? ` "${profile}" is an ability: pass abilities: ${JSON.stringify(sameName)}.` : ""
+      const wayOut = unknownProfileHint(profile, catalog, validProfiles)
       return {
         ok: false,
         text: `Unknown focus profile "${profile}". Valid focus profiles: ${listed}.${wayOut}`,
@@ -242,6 +241,25 @@ export function resolveFocusInput(
     : preservedTargetAbilities(options.recorded?.abilities, options.activeTargets, catalog.abilities)
 
   return { ok: true, abilities: [...new Set([...preservedTargets, ...combined])], requests, isNone: false }
+}
+
+/** Recovery hint appended when an unknown `profile` is passed to `focus_work`. */
+function unknownProfileHint(
+  profile: string,
+  catalog: AbilityCatalog,
+  validProfiles: readonly string[],
+): string {
+  const sameName = catalog.abilities.filter(
+    (ability) => ability === profile || ability.slice(ability.indexOf(":") + 1) === profile,
+  )
+  if (sameName.length > 0) {
+    return ` "${profile}" is an ability: pass abilities: ${JSON.stringify(sameName)}.`
+  }
+  if (validProfiles.length > 0) return ""
+  if (catalog.abilities.length > 0) {
+    return ` Available abilities: ${catalog.abilities.join(", ")} (or none: true).`
+  }
+  return " Pass `none: true` for work that needs no optional craft domain or skill."
 }
 
 /** Valid `target:*` handbooks carried from the recorded focus (or active session handbooks) when unchanged. */

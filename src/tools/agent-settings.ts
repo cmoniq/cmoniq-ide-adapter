@@ -7,10 +7,12 @@
  * adapter reads it and writes nothing: the start of a session reports the drift between the lock
  * and `opencode.json`.
  *
- * The guard of the lock: an agent that runs `ide-adapter settings approve` gets the question of
- * the developer with the diff of the approval, and an agent that edits the lock of the approved
- * entries is refused - the lock holds the decision of the developer.
+ * The guard of the lock: an agent that approves permission entries, through any Cmoniq tool, gets
+ * the question of the developer with the diff of the approval, and an agent that edits the lock of
+ * the approved entries is refused - the lock holds the decision of the developer.
  */
+import { basename, resolve } from "node:path"
+
 import { approvedEntries, approvedSettingsPath, newProposals, retiredEntries } from "../settings/agent-settings.js"
 import {
   antigravityTargetEntries,
@@ -24,15 +26,20 @@ import {
 } from "../settings/antigravity-subagent-hook.js"
 import { claudeCodeDrift, claudeCodeFile, mergeClaudeCodeFile } from "../settings/claude-code.js"
 import { openCodeDrift, openCodeFile } from "../settings/opencode.js"
+import { settingsApprovalOf } from "../settings/settings-approval.js"
+import { shellCommandWrites } from "../shell-command/judge-shell-command.js"
 import type { Action } from "../actions.js"
 import type { AgenticIde, Event, ToolBeforeEvent } from "../events.js"
 import type { ActionReport, Tool } from "../tool.js"
 
-/** The commands of an agent that approve the settings of the agent. */
-const APPROVE_COMMANDS: readonly RegExp[] = [
-  /(^|[\s;&|])ide-adapter\s+settings\s+approve(\s|$)/,
-  /(^|[\s;&|])[^\s]*cli\.js\s+settings\s+approve(\s|$)/,
-]
+/** What the developer has to know besides the diff when wotter approves: the diff can grow until then. */
+const WOTTER_PLAN_NOTE =
+  "wotter approves when it applies the plan, so the entries of the tools that the plan installs come on top."
+
+/** What an agent reads that edits the lock. */
+const LOCK_REFUSAL =
+  "The lock of the approved permissions is the decision of the developer: an agent does not edit it. " +
+  "Run `ide-adapter settings approve` to let the developer decide."
 
 /** How the tool reads the files of the IDEs and the lock. */
 export interface AgentSettingsOptions {
@@ -142,7 +149,7 @@ function refusalOfUncarriedQuestion(report: ActionReport): readonly Action[] {
       kind: "refuse",
       reason:
         `ide-adapter cannot carry the question of the approval in ${report.ide}: ${report.reason}. ` +
-        "The lock of the approved permissions is the decision of the developer: approve the entries in an agentic IDE that asks, or run `ide-adapter settings approve` yourself.",
+        "The lock of the approved permissions is the decision of the developer: ask the developer to run the command in a terminal, or to continue in an agentic IDE that asks.",
     },
   ]
 }
@@ -153,27 +160,30 @@ function refusalOfUncarriedQuestion(report: ActionReport): readonly Action[] {
  */
 function toolBeforeActions(event: ToolBeforeEvent, env: NodeJS.ProcessEnv): readonly Action[] {
   const lockPath = approvedSettingsPath(env)
-  if (event.path === lockPath || (event.command !== undefined && event.command.includes(lockPath))) {
-    return [
-      {
-        kind: "refuse",
-        reason:
-          "The lock of the approved permissions is the decision of the developer: an agent does not edit it. " +
-          "Run `ide-adapter settings approve` to let the developer decide.",
-      },
-    ]
-  }
-  const command = event.command ?? ""
-  if (!APPROVE_COMMANDS.some((pattern) => pattern.test(command))) return []
+  const refusal = refusalOfLockEdit(event, lockPath)
+  if (refusal !== undefined) return [{ kind: "refuse", reason: refusal }]
+  const approval = settingsApprovalOf(event)
+  if (approval === undefined) return []
+  const diff = approvalReason(env)
   return [
     {
       kind: "ask",
-      reason: approvalReason(env),
+      reason: approval === "with-a-wotter-plan" ? `${diff}\n${WOTTER_PLAN_NOTE}` : diff,
       action: "ide-adapter settings approve",
       resources: [lockPath],
       forced: true,
     },
   ]
+}
+
+/** Why a call of an agent is refused: the call edits the lock, or a command that can write names the lock. */
+function refusalOfLockEdit(event: ToolBeforeEvent, lockPath: string): string | undefined {
+  const edits = event.path !== undefined && resolve(event.cwd ?? process.cwd(), event.path) === lockPath
+  if (edits || event.command?.includes(lockPath)) return LOCK_REFUSAL
+  // The name is enough: a command can spell the folder in too many ways (`~`, `$HOME`, `cd`, a variable).
+  const name = basename(lockPath, ".json")
+  if (event.command === undefined || !event.command.includes(name) || !shellCommandWrites(event.command)) return undefined
+  return `${LOCK_REFUSAL} This command names ${name} and can write: to read the lock, run a command that only reads, such as \`cat\`, on its own.`
 }
 
 /** The reason the developer reads: the diff of what an approval would change. */

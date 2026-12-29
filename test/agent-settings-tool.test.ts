@@ -118,6 +118,28 @@ test("an agent that edits the lock of the approved entries is refused", async ()
     const action = actions[0] as Action
     assert.equal(action.kind, "refuse")
     assert.match(action.kind === "refuse" ? action.reason : "", /lock of the approved permissions/)
+    // `uniq` mostly reads, but writes its second file: with the full path of the lock no command runs.
+    assert.equal((await tool.handle(toolBefore(`uniq new.json ${lockPath}`)))[0]?.kind, "refuse")
+  } finally {
+    rmSync(env.HOME as string, { recursive: true, force: true })
+  }
+})
+
+test("an agent that edits the lock with a path relative to its folder is refused", async () => {
+  const env = machineWith([])
+  try {
+    const patch = (path: string): Event => ({
+      kind: "tool.before",
+      ide: "codex",
+      sessionId: "session-1",
+      tool: "apply_patch",
+      path,
+      cwd: join(env.HOME ?? "", "project"),
+    })
+    const tool = createAgentSettingsTool({ env })
+
+    assert.equal((await tool.handle(patch("../config/cmoniq/agent-settings.lock.json")))[0]?.kind, "refuse")
+    assert.deepEqual(await tool.handle(patch("config/cmoniq/agent-settings.lock.json")), [], "a file of the project")
   } finally {
     rmSync(env.HOME as string, { recursive: true, force: true })
   }

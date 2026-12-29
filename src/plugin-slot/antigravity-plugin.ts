@@ -77,4 +77,5 @@ export const ANTIGRAVITY_PLUGIN: IdePluginDescription = {
   listExtraCopies: (_modulePath, env) => antigravityWindowsBridgeFiles(env),
   registration: NO_REGISTRATION,
   userSteps: [],
+  activationStep: "start a new conversation",
 }

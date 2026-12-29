@@ -5,6 +5,7 @@
  * An IDE that joins AGENTIC_IDES without a description fails the typecheck.
  */
 import { existsSync } from "node:fs"
+import { cmoniqToolsPath, readCmoniqToolsRegistry, type CmoniqToolsRegistry } from "@cmoniq/cmoniq-config"
 import { AGENTIC_IDES, type AgenticIde } from "../events.js"
 import { ANTIGRAVITY_PLUGIN } from "./antigravity-plugin.js"
 import { CLAUDE_CODE_PLUGIN } from "./claude-code-plugin.js"
@@ -53,4 +54,31 @@ export function idePluginSlot(
  */
 export function detectInstalledIdes(env: NodeJS.ProcessEnv = process.env): AgenticIde[] {
   return AGENTIC_IDES.filter((ide) => IDE_PLUGIN_DESCRIPTIONS[ide].listEvidencePaths(env).some((path) => existsSync(path)))
+}
+
+/** Whether an IDE is enabled in the machine tools registry (and optional tool entry). */
+export function isIdeEnabledInRegistry(
+  registry: CmoniqToolsRegistry,
+  ide: AgenticIde,
+  tool?: string,
+): boolean {
+  if (registry.ides?.[ide]?.enabled === false) return false
+  if (tool !== undefined && registry.tools[tool]?.ides?.[ide] === false) return false
+  return true
+}
+
+/** Installed IDEs that are not disabled in `cmoniq-tools.json` (globally or for `tool`). */
+export function detectEnabledIdes(
+  env: NodeJS.ProcessEnv = process.env,
+  tool?: string,
+): AgenticIde[] {
+  const installed = detectInstalledIdes(env)
+  if (installed.length === 0) return installed
+  let registry: CmoniqToolsRegistry
+  try {
+    registry = readCmoniqToolsRegistry(cmoniqToolsPath(env))
+  } catch {
+    return installed
+  }
+  return installed.filter((ide) => isIdeEnabledInRegistry(registry, ide, tool))
 }

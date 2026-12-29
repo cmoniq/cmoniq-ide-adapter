@@ -11,6 +11,7 @@ import { basename, posix as posixPath } from "node:path"
 import type { Action } from "../actions.js"
 import { normalizeWslPath } from "../adapters/wsl-paths.js"
 import type { Event, ToolBeforeEvent } from "../events.js"
+import { SCRIPT_SHELLS } from "../shell-command/known-commands.js"
 import { innerCommands, readShellText, type ShellText } from "../shell-command/read-shell-text.js"
 import { shellWords, splitShellCommands } from "../shell-command/split-shell-parts.js"
 import { takeRedirections } from "../shell-command/take-redirections.js"
@@ -69,7 +70,6 @@ const PUSH_VALUE_FLAGS = new Set([
   "--recurse-submodules",
 ])
 
-const SHELL_WRAPPERS = new Set(["bash", "sh", "zsh", "dash", "pwsh", "powershell", "powershell.exe", "cmd", "cmd.exe"])
 const CD_COMMANDS = new Set(["cd", "pushd", "set-location", "sl", "chdir", "push-location"])
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/
 
@@ -177,7 +177,7 @@ function stripCommandPrefixes(words: readonly string[]): readonly string[] {
 function extractNestedShellCommand(words: readonly string[]): string | undefined {
   if (words.length < 3) return undefined
   const base = basename(words[0]!.replaceAll("\\", "/")).toLowerCase()
-  if (!SHELL_WRAPPERS.has(base)) return undefined
+  if (!SCRIPT_SHELLS.has(base)) return undefined
   for (let i = 1; i < words.length - 1; i += 1) {
     const flag = words[i]!.toLowerCase()
     if (

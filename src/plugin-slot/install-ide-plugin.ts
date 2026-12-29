@@ -12,6 +12,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import type { AgenticIde } from "../events.js"
 import { IDE_PLUGIN_DESCRIPTIONS } from "./ide-plugin-descriptions.js"
+import { describeOlderPlugin, readAdapterPackage, readInstalledAdapterPackage } from "./older-plugin-warning.js"
 import { runRegistrationCommands } from "./run-registration-commands.js"
 import { idePluginSlotStatus, resolveInterfaceModulePath, slotIdes, type IdePluginSlotStatus } from "./slot-status.js"
 
@@ -41,7 +42,8 @@ export interface InstallIdePluginResult {
  * Install the plugin slot of an agentic IDE.
  *
  * The files of the slot are written over the ones that are there: the slot holds one plugin, and
- * a new build of the interface replaces the old one in place.
+ * a new build of the interface replaces the old one in place. An older build replaces a newer one
+ * as well, with a warning on stderr: every tool that installs the plugin shows it without code of its own.
  */
 export function installIdePlugin(options: InstallIdePluginOptions = {}): InstallIdePluginResult {
   const env = options.env ?? process.env
@@ -52,7 +54,9 @@ export function installIdePlugin(options: InstallIdePluginOptions = {}): Install
 
   for (const ide of slotIdes(options.ides, env)) {
     const { listSlotFiles, listExtraCopies, registration } = IDE_PLUGIN_DESCRIPTIONS[ide]
-    const filesToWrite = [...listSlotFiles(modulePath, env), ...listExtraCopies(modulePath, env)]
+    const slotFiles = listSlotFiles(modulePath, env)
+    const replaced = readInstalledAdapterPackage(slotFiles)
+    const filesToWrite = [...slotFiles, ...listExtraCopies(modulePath, env)]
     for (const file of filesToWrite) {
       mkdirSync(dirname(file.path), { recursive: true })
       writeFileSync(file.path, file.content, "utf8")
@@ -65,6 +69,8 @@ export function installIdePlugin(options: InstallIdePluginOptions = {}): Install
       if (failure) failures.push(failure)
     }
     slots.push(idePluginSlotStatus(ide, modulePath, env))
+    const warning = describeOlderPlugin(ide, replaced, readAdapterPackage(modulePath))
+    if (warning) process.stderr.write(`${warning}\n`)
   }
 
   return { slots, written, failures }

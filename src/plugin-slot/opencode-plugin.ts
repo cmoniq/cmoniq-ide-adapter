@@ -37,4 +37,6 @@ export const OPENCODE_PLUGIN: IdePluginDescription = {
   listExtraCopies: NO_EXTRA_COPIES,
   registration: NO_REGISTRATION,
   userSteps: [],
+  // OpenCode watches its plugin folder and loads a new file before the next message of a session.
+  activationStep: 'send the next message, OpenCode loads the plugin by itself (if it does not, run "opencode reload")',
 }
