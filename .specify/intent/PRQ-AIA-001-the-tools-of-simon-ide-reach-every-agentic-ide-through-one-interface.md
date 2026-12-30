@@ -1,17 +1,17 @@
 ---
-title: "PRQ-AIA-001 — The tools of simon-workbench reach every agentic IDE through one interface"
+title: "PRQ-AIA-001 — The Cmoniq tools reach every agentic IDE through one interface"
 sidebar_position: 1
-description: "Every tool of simon-workbench reaches OpenCode, Claude Code, Codex and Antigravity through one interface."
+description: "Every Cmoniq tool reaches OpenCode, Claude Code, Codex and Antigravity through one interface."
 draft_state: ai-generated
 ---
 
-# PRQ-AIA-001 — The tools of simon-workbench reach every agentic IDE through one interface
+# PRQ-AIA-001 — The Cmoniq tools reach every agentic IDE through one interface
 
 > **Vision:** [VIS-AIA-001](../vision/VIS-AIA-001-ide-agnostic-agent-tooling.md)
 
 ## Statement
 
-The tools of simon-workbench shall reach every agentic IDE that the developer uses through one interface.
+The Cmoniq tools shall reach every agentic IDE that the developer uses through one interface.
 
 ## Rationale
 
@@ -21,7 +21,7 @@ against, then this abstraction layer shall handle each agent ide (opencode/claud
 Today each tool reaches each agentic IDE on its own, and a change of an agentic IDE breaks each tool separately
 and without a word: after the upgrade to OpenCode V2, rattorney's read-budget countdown looked for a field that
 no longer exists and fell back to a separate message on all 11 countdowns of the live test, while its tests,
-built on the old payload, kept passing. On this machine the Antigravity CLI ran without any tool of simon-workbench,
+built on the old payload, kept passing. On this machine the Antigravity CLI ran without any Cmoniq tool,
 and nothing said so. Harness plugins (such as session-worktree) existed only for OpenCode.
 
 Simon on the placement: *"rizzstructions just edits the context, there could be other features that would need
@@ -32,11 +32,11 @@ agent ide adapters"*. On compaction: *"I specifically want to inform the compact
 **In this version:** the agentic IDEs OpenCode, Claude Code, Codex and Antigravity; the tools
 rizzstructions, rattorney, the session-worktree tool and lifecycle-events-logging.
 
-**Not a goal:** tools outside simon-workbench, and finding tools at runtime. Simon:
+**Not a goal:** tools outside the Cmoniq suite, and finding tools at runtime. Simon:
 
 > *"the adapter shall just be used for implementations of simon_ide, not be discovered dynamically"*
 
-simon-workbench shall use ide-adapter only for the implementations of simon-workbench, and simon-workbench
+The Cmoniq suite shall use ide-adapter only for its own implementations, and
 shall not discover ide-adapter dynamically.
 
 **Not in scope:** MCP-native tools; MCP-native tools reach every agentic IDE through MCP and

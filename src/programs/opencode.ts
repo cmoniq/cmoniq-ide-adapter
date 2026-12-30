@@ -9,7 +9,7 @@ import { resolveIdePid } from "../resolve-ide-pid.js"
 import { runHook } from "../runner.js"
 import { isRuntimeToggleEnabled } from "../runtime-toggles.js"
 import type { Tool } from "../tool.js"
-import { createOpenCodeEventTranslator } from "./opencode-events.js"
+import { createOpenCodeEventTranslator, isIgnoredOpenCodeBusEvent } from "./opencode-events.js"
 import { createOpenCodeToolHost } from "./opencode-host.js"
 import { startOpenCodeServerLogRotation } from "./opencode-server-log.js"
 
@@ -216,6 +216,7 @@ export async function createOpenCodeProgram(
     const warned = new Set<string>()
     ;(async () => {
       for await (const raw of stream) {
+        if (isIgnoredOpenCodeBusEvent(raw.type)) continue
         const translation = translator?.translate({ type: raw.type, data: raw.data })
         const lifecycleEnabled =
           translation !== undefined &&

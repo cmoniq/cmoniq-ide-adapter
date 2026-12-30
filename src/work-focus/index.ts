@@ -16,12 +16,14 @@ export {
 } from "./abilities.js"
 
 export {
+  WORK_FOCUS_KEEP_DAYS,
   WORK_FOCUS_STATE_DIR_ENV,
   clearFocus,
   countToolCall,
   focusFile,
   focusIsStale,
   focusStateDir,
+  pruneStaleFocusFiles,
   readFocus,
   readSessionTargets,
   sessionTargetsFile,

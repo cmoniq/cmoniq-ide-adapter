@@ -2,6 +2,18 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.16.1 - 2026-12-30
+
+### Fixed
+
+- Prune idle focus state files, unlink cleared focus state cleanly, and rotate the session-worktree log.
+- Ignore `models-dev.refreshed` and other known non-session OpenCode bus events, and accept an empty Antigravity `lastUserInput` field.
+- Report only files from commits made by the current tool call when `HEAD` moves concurrently (for example from a merge, rebase, reset, or another session's landing), so unrelated files do not trigger instructions.
+
+### Documentation
+
+- Document that files belonging to concurrent commits from other sessions are excluded from reported commit edits.
+
 ## 0.16.0 - 2026-12-29
 
 ### Added

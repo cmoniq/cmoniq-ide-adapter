@@ -1,15 +1,21 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { writeSessionWorktreeLog } from "../src/tools/session-worktree/log.js"
 import {
+  abilityCatalogFile,
+  clearFocus,
   discoverNativeIdeSkills,
+  focusFile,
   focusIsStale,
+  focusStateDir,
   focusWorkDescription,
   focusWorkOwner,
   formatFocusMenu,
   parseAbility,
+  pruneStaleFocusFiles,
   readAbilityCatalog,
   readAbilityCatalogWithProfiles,
   readFocus,
@@ -19,6 +25,7 @@ import {
   runFocusWork,
   unknownAbilities,
   writeAbilityCatalog,
+  writeFocus,
 } from "../src/work-focus/index.js"
 
 /** The state directory of a test that must not touch the state of the machine. */
@@ -623,6 +630,51 @@ test("focus_work preserves active target:* handbooks unless explicitly replaced 
     const cleared = runFocusWork({ none: true }, { session: "ses-preserve", env })
     assert.equal(cleared.ok, true, cleared.text)
     assert.deepEqual(readFocus("ses-preserve", env)?.abilities, [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("clearFocus unlinks the session file and pruneStaleFocusFiles spares abilities.json and recent sessions", () => {
+  const dir = stateDir()
+  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: dir } as NodeJS.ProcessEnv
+  try {
+    writeAbilityCatalog(["domain:general-development"], env)
+    const sampleFocus = { requests: [], abilities: ["domain:general-development"], setAt: Date.now(), toolCalls: 0 }
+    writeFocus("ses-old", sampleFocus, env)
+    writeFocus("ses-fresh", sampleFocus, env)
+    writeFocus("ses-cleared", sampleFocus, env)
+
+    const clearedPath = focusFile("ses-cleared", env)
+    assert.equal(existsSync(clearedPath), true)
+    clearFocus("ses-cleared", env)
+    assert.equal(existsSync(clearedPath), false, "clearFocus removes the session file instead of leaving 0-byte clutter")
+
+    const oldTimeSec = (Date.now() - 10 * 24 * 60 * 60 * 1000) / 1000
+    const oldSessionPath = focusFile("ses-old", env)
+    const catalogPath = abilityCatalogFile(env)
+    utimesSync(oldSessionPath, oldTimeSec, oldTimeSec)
+    utimesSync(catalogPath, oldTimeSec, oldTimeSec)
+
+    const removed = pruneStaleFocusFiles(focusStateDir(env), { intervalMs: 0, keepDays: 7 })
+    assert.equal(removed, 1)
+    assert.equal(existsSync(oldSessionPath), false, "stale session focus file is pruned")
+    assert.equal(existsSync(focusFile("ses-fresh", env)), true, "recent session focus file is preserved")
+    assert.equal(existsSync(catalogPath), true, "abilities.json catalog is never pruned even when old")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("writeSessionWorktreeLog rotates to .1.log when exceeding maxBytes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "session-worktree-log-"))
+  try {
+    writeSessionWorktreeLog("first-entry-padding-0123456789", { logDir: dir, maxBytes: 40 })
+    assert.equal(existsSync(join(dir, "session-worktree.1.log")), false)
+    writeSessionWorktreeLog("second-entry-after-rotation", { logDir: dir, maxBytes: 40 })
+    assert.equal(existsSync(join(dir, "session-worktree.1.log")), true, "rotated backup log is created")
+    assert.match(readFileSync(join(dir, "session-worktree.1.log"), "utf8"), /first-entry-padding/)
+    assert.match(readFileSync(join(dir, "session-worktree.log"), "utf8"), /second-entry-after-rotation/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

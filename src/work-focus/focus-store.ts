@@ -1,6 +1,15 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { basename, dirname, join } from "node:path"
 import { xdgStateHome } from "@cmoniq/cmoniq-config"
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+/** Days to keep idle per-session work-focus and target state files before pruning. */
+export const WORK_FOCUS_KEEP_DAYS = 7
+/** Minimum interval between directory sweeps across short-lived hook/CLI processes. */
+const WORK_FOCUS_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000
+const CLEANUP_MARKER = ".last_cleanup"
+/** Machine-wide published ability catalog living alongside per-session focus files: never pruned. */
+const ABILITY_CATALOG_FILENAME = "abilities.json"
 
 /**
  * The focus of a session.
@@ -64,6 +73,62 @@ export function readFocus(session: string, env: NodeJS.ProcessEnv = process.env)
   }
 }
 
+/**
+ * Prune idle per-session focus and target state files older than `keepDays`, throttled via
+ * `.last_cleanup`. Always preserves `abilities.json` (machine-wide ability catalog) and the
+ * active session file being written.
+ */
+export function pruneStaleFocusFiles(
+  stateDir: string,
+  options: { readonly nowMs?: number; readonly keepDays?: number; readonly intervalMs?: number; readonly excludeName?: string } = {},
+): number {
+  const nowMs = options.nowMs ?? Date.now()
+  const keepDays = options.keepDays ?? WORK_FOCUS_KEEP_DAYS
+  const intervalMs = options.intervalMs ?? WORK_FOCUS_PRUNE_INTERVAL_MS
+  if (keepDays <= 0) return 0
+  const marker = join(stateDir, CLEANUP_MARKER)
+  if (intervalMs > 0) {
+    try {
+      const last = Number.parseInt(readFileSync(marker, "utf8").trim(), 10)
+      if (Number.isFinite(last) && nowMs - last < intervalMs) return 0
+    } catch {
+      // Missing or unreadable marker: run sweep.
+    }
+  }
+  const cutoff = nowMs - keepDays * MS_PER_DAY
+  let removed = 0
+  const sweepDir = (dir: string, skipAbilityCatalog: boolean): void => {
+    let entries: string[]
+    try {
+      entries = readdirSync(dir)
+    } catch {
+      return
+    }
+    for (const name of entries) {
+      if (!name.endsWith(".json")) continue
+      if (skipAbilityCatalog && name === ABILITY_CATALOG_FILENAME) continue
+      if (name === options.excludeName) continue
+      const target = join(dir, name)
+      try {
+        if (statSync(target).mtimeMs < cutoff) {
+          rmSync(target, { force: true })
+          removed += 1
+        }
+      } catch {
+        // Concurrent deletion is benign.
+      }
+    }
+  }
+  sweepDir(stateDir, true)
+  sweepDir(join(stateDir, "targets"), false)
+  try {
+    writeFileSync(marker, `${nowMs}\n`, "utf8")
+  } catch {
+    // Best-effort throttling marker.
+  }
+  return removed
+}
+
 /** Write the focus of the session. */
 export function writeFocus(
   session: string,
@@ -73,12 +138,13 @@ export function writeFocus(
   const file = focusFile(session, env)
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, `${JSON.stringify(focus, null, 2)}\n`, "utf8")
+  pruneStaleFocusFiles(focusStateDir(env), { excludeName: basename(file) })
 }
 
 /** Remove the focus of the session. */
 export function clearFocus(session: string, env: NodeJS.ProcessEnv = process.env): void {
   try {
-    writeFileSync(focusFile(session, env), "", "utf8")
+    rmSync(focusFile(session, env), { force: true })
   } catch {
     // A focus that cannot be removed is a focus that cannot be found either: nothing to do.
   }
@@ -114,6 +180,7 @@ export function writeSessionTargets(
   const file = sessionTargetsFile(bare, env)
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, `${JSON.stringify({ handbooks: unique })}\n`, "utf8")
+  pruneStaleFocusFiles(focusStateDir(env), { excludeName: basename(file) })
 }
 
 /** Read cross-IDE active project handbook IDs (`target:<id>`) recorded for `session`. */

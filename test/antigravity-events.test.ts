@@ -268,6 +268,46 @@ test("file tool payloads carrying Path or TargetFile populate event.path (SRQ-AI
   deepStrictEqual(writeAfter.event.path, "/repo/src/new.ts")
 })
 
+test("PreInvocation with empty lastUserInput translates using the transcript tail while missing lastUserInput still drops (SRQ-AIA-004, SRQ-AIA-016)", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ag-empty-input-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const wakeupTranscript = join(dir, "wakeup.jsonl")
+  writeFileSync(
+    wakeupTranscript,
+    JSON.stringify({ step_index: 0, source: "SYSTEM", type: "SYSTEM_MESSAGE", content: "[Message] subagent wakeup" }) + "\n",
+  )
+
+  const wakeup = translateAntigravityPayload({
+    ...readAntigravityPayload("prompt.json"),
+    lastUserInput: "",
+    initialNumSteps: 1,
+    transcriptPath: wakeupTranscript,
+  })
+  ok(wakeup.ok && wakeup.event?.kind === "prompt", "empty lastUserInput on a wakeup must not drop as missing_field")
+  deepStrictEqual(wakeup.event.origin, "program")
+  deepStrictEqual(wakeup.event.prompt, "[Message] subagent wakeup")
+
+  const userTranscript = join(dir, "user.jsonl")
+  writeFileSync(
+    userTranscript,
+    JSON.stringify({ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "recovered prompt" }) + "\n",
+  )
+  const userTurn = translateAntigravityPayload({
+    ...readAntigravityPayload("prompt.json"),
+    lastUserInput: "",
+    initialNumSteps: 1,
+    transcriptPath: userTranscript,
+  })
+  ok(userTurn.ok && userTurn.event?.kind === "prompt", "empty lastUserInput with USER_INPUT tail translates cleanly")
+  deepStrictEqual(userTurn.event.origin, "user")
+  deepStrictEqual(userTurn.event.prompt, "recovered prompt")
+
+  const missing = { ...readAntigravityPayload("prompt.json") }
+  delete missing.lastUserInput
+  const dropped = translateAntigravityPayload(missing)
+  deepStrictEqual(dropped, { ok: false, missingField: "lastUserInput" })
+})
+
 test("the adapter names the agentic IDE and its version", () => {
   deepStrictEqual(adapter.ide, "antigravity")
   deepStrictEqual(adapter.version, "1.5.27")

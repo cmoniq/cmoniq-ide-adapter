@@ -154,6 +154,47 @@ test("an event of an unknown shape is named once, in the log of the server", asy
   }
 })
 
+test("known non-session OpenCode V2 bus events are ignored without WARN noise", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-lifecycle-"))
+  const logPath = join(dir, "lifecycle.log")
+  const console: string[] = []
+  let stop: (() => void) | undefined
+  try {
+    const nonSessionTypes = [
+      "agent.updated",
+      "artifact.updated",
+      "command.updated",
+      "integration.updated",
+      "location.shutdown",
+      "mcp.resources.changed",
+      "mcp.status.changed",
+      "model.updated",
+      "models-dev.refreshed",
+      "plugin.updated",
+      "provider.updated",
+      "reference.updated",
+      "skill.updated",
+      "vcs.branch.updated",
+      "websearch.updated",
+    ]
+    stop = await programWith(
+      nonSessionTypes.map((type, idx) => ({ type, data: {}, id: `non_session_${idx}` })),
+      logPath,
+      console,
+    )
+
+    await new Promise((resolve) => setTimeout(resolve, 100))
+
+    const lines = existsSync(logPath) ? readFileSync(logPath, "utf8").split("\n").filter(Boolean) : []
+    deepStrictEqual(lines, [])
+    const warnings = console.join("")
+    strictEqual(warnings.includes("an event of OpenCode was dropped"), false, `unexpected drop warnings: ${warnings}`)
+  } finally {
+    stop?.()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test("the events of the bus are written down once, even with several locations", async () => {
   const dir = mkdtempSync(join(tmpdir(), "opencode-lifecycle-"))
   const first = join(dir, "first.log")

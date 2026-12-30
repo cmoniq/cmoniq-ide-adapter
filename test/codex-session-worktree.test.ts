@@ -11,19 +11,19 @@ import { createCodexSessionWorktreePort } from "../src/programs/codex-session-wo
  */
 test("the port of Codex names the folder the session works in", async () => {
   const port = createCodexSessionWorktreePort({
-    directory: "/home/dev/projects/simon-workbench",
+    directory: "/home/dev/projects/my-workspace",
     sessionId: "01a275ff-43a0-70f3-9e63-170b2dd6d804",
   })
 
-  assert.equal(port.canonicalDirectory, "/home/dev/projects/simon-workbench")
+  assert.equal(port.canonicalDirectory, "/home/dev/projects/my-workspace")
   const location = await port.sessionGet("01a275ff-43a0-70f3-9e63-170b2dd6d804")
-  assert.equal(location?.directory, "/home/dev/projects/simon-workbench")
+  assert.equal(location?.directory, "/home/dev/projects/my-workspace")
   assert.equal(location?.projectId, "01a275ff-43a0-70f3-9e63-170b2dd6d804")
 })
 
 test("the port of Codex refuses the move with the way out", async () => {
   const port = createCodexSessionWorktreePort({
-    directory: "/home/dev/projects/simon-workbench",
+    directory: "/home/dev/projects/my-workspace",
     sessionId: "01a275ff-43a0-70f3-9e63-170b2dd6d804",
   })
 
@@ -37,7 +37,7 @@ test("the port of Codex refuses the move with the way out", async () => {
 test("the port of Codex hands the message to the session", async () => {
   const told: string[] = []
   const port = createCodexSessionWorktreePort({
-    directory: "/home/dev/projects/simon-workbench",
+    directory: "/home/dev/projects/my-workspace",
     sessionId: "01a275ff-43a0-70f3-9e63-170b2dd6d804",
     tell: (text) => {
       told.push(text)

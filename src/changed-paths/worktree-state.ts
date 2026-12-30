@@ -104,7 +104,7 @@ export function fingerprintOf(path: string): string {
 export interface ChangedPathsBetweenOptions {
   /** Worktree root on disk, used to avoid false positives when `git commit` cleans unchanged dirty files. */
   readonly worktree?: string
-  /** Repo-relative paths changed between `beforeHead` and `afterHead` when `HEAD` moved. */
+  /** Repo-relative paths that the call committed itself when `HEAD` moved. */
   readonly committedPaths?: readonly string[]
 }
 

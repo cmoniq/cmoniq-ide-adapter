@@ -8,16 +8,17 @@
  *
  * The tracker attributes nothing outside the worktree of the session: a change in a checkout
  * that other sessions share is not the work of this session, and git cannot say whose work
- * it is.
+ * it is. The same holds for commits of other sessions that a merge, a rebase or a landing
+ * brings into the worktree.
  */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { homeDir } from "../plugin-slot/slot-layout.js"
+import { pathsOfOwnCommits } from "./own-commits.js"
 import { worktreeOfSession } from "./session-worktree.js"
 import {
   changedPathsBetween,
-  diffWorktreeHeads,
   readWorktreeHead,
   readWorktreeState,
 } from "./worktree-state.js"
@@ -90,7 +91,7 @@ export function diffWorktreeOfToolCall(
   const afterHead = readWorktreeHead(worktree)
   const committedPaths =
     snapshot.head && afterHead && snapshot.head !== afterHead
-      ? diffWorktreeHeads(worktree, snapshot.head, afterHead)
+      ? pathsOfOwnCommits(worktree, snapshot.head, afterHead)
       : []
   return changedPathsBetween(new Map(snapshot.files), after, { worktree, committedPaths })
 }

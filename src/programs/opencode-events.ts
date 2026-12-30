@@ -60,6 +60,31 @@ const BUS_TYPES = new Set([
   "session.tool.failed",
 ])
 
+// Known OpenCode V2 bus events outside the session lifecycle (catalog/config updates, MCP/plugin
+// status, workspace shutdown) — recognized and intentionally ignored without dropped-event WARNs.
+const IGNORED_BUS_TYPES = new Set([
+  "agent.updated",
+  "artifact.updated",
+  "command.updated",
+  "integration.updated",
+  "location.shutdown",
+  "mcp.resources.changed",
+  "mcp.status.changed",
+  "model.updated",
+  "models-dev.refreshed",
+  "plugin.updated",
+  "provider.updated",
+  "reference.updated",
+  "skill.updated",
+  "vcs.branch.updated",
+  "websearch.updated",
+])
+
+/** Whether a raw OpenCode bus event type is a known non-session event ignored without WARN noise. */
+export function isIgnoredOpenCodeBusEvent(type: string): boolean {
+  return IGNORED_BUS_TYPES.has(type)
+}
+
 /**
  * A call of a tool that is running: the name of its tool and the arguments it was made with.
  *

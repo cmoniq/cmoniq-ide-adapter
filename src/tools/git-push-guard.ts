@@ -4,7 +4,7 @@
  * Inspects shell tool calls on `tool.before` across every IDE adapter and refuses direct
  * `git push` invocations targeting configured remote hostnames or repository path prefixes,
  * steering the agent to an out-of-band human approval workflow (for example a local
- * pigeonhold channel extension). Contains zero organization-specific defaults.
+ * approval-outbox channel extension). Contains zero organization-specific defaults.
  */
 import { execFileSync } from "node:child_process"
 import { basename, posix as posixPath } from "node:path"

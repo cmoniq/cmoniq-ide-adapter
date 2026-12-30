@@ -1,4 +1,4 @@
-import { deepStrictEqual, equal } from "node:assert"
+import { deepStrictEqual, equal, throws } from "node:assert"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -233,4 +233,111 @@ test("SRQ-AIA-011: committing an already-modified file reports no new change, wh
   deepStrictEqual([...changedPathsOfToolCall("ses_commit_diff", fixture.worktree, fixture.env)], [
     "created-and-committed.txt",
   ])
+})
+
+/** Commit one file, as the session in its worktree or as another session on main. */
+function commitFile(checkout: string, path: string, content: string): void {
+  writeFileSync(join(checkout, path), content)
+  git(checkout, ["add", path])
+  git(checkout, ["commit", "-q", "-m", `write ${path}`])
+}
+
+/** The paths the tracker reports for one tool call that does this work. */
+function changedPathsOfCall(sessionId: string, fixture: Fixture, call: () => void): string[] {
+  rememberWorktreeState(sessionId, fixture.worktree, fixture.env)
+  call()
+  return [...changedPathsOfToolCall(sessionId, fixture.worktree, fixture.env)]
+}
+
+test("SRQ-AIA-011: files that a fast-forward or a reset brings in are not the work of the call", () => {
+  const fixture = createFixture("ses_fast_forward")
+  commitFile(fixture.repository, "other-session.txt", "other\n")
+  deepStrictEqual(
+    changedPathsOfCall("ses_fast_forward", fixture, () => {
+      git(fixture.worktree, ["merge", "-q", "--ff-only", "main"])
+      writeFileSync(join(fixture.worktree, "tracked.txt"), "own, not committed\n")
+    }),
+    ["tracked.txt"],
+  )
+
+  git(fixture.worktree, ["checkout", "-q", "tracked.txt"])
+  commitFile(fixture.repository, "other-session-2.txt", "other\n")
+  deepStrictEqual(
+    changedPathsOfCall("ses_fast_forward", fixture, () => {
+      git(fixture.worktree, ["reset", "-q", "--hard", "main"])
+    }),
+    [],
+  )
+})
+
+test("SRQ-AIA-011: a landing that rebases earlier commits of the session reports no path", () => {
+  const fixture = createFixture("ses_landing")
+  commitFile(fixture.worktree, "own.txt", "own\n")
+  commitFile(fixture.repository, "other-session.txt", "other\n")
+  deepStrictEqual(
+    changedPathsOfCall("ses_landing", fixture, () => {
+      git(fixture.worktree, ["rebase", "-q", "main"])
+      git(fixture.repository, ["merge", "-q", "--ff-only", sessionBranch("ses_landing")])
+    }),
+    [],
+  )
+})
+
+test("SRQ-AIA-011: a call that commits and then rebases reports its own files only", () => {
+  const fixture = createFixture("ses_commit_rebase")
+  commitFile(fixture.repository, "other-session.txt", "other\n")
+  deepStrictEqual(
+    changedPathsOfCall("ses_commit_rebase", fixture, () => {
+      commitFile(fixture.worktree, "own.txt", "own\n")
+      rmSync(join(fixture.worktree, "removed.txt"))
+      git(fixture.worktree, ["commit", "-q", "-a", "-m", "remove a file"])
+      git(fixture.worktree, ["rebase", "-q", "main"])
+    }),
+    ["own.txt", "removed.txt"],
+  )
+})
+
+test("SRQ-AIA-011: a merge commit reports only the files whose conflict the call resolved", () => {
+  const fixture = createFixture("ses_merge")
+  commitFile(fixture.worktree, "tracked.txt", "session\n")
+  commitFile(fixture.repository, "other-session.txt", "other\n")
+  deepStrictEqual(
+    changedPathsOfCall("ses_merge", fixture, () => {
+      git(fixture.worktree, ["merge", "-q", "--no-edit", "main"])
+    }),
+    [],
+  )
+
+  commitFile(fixture.repository, "other-session-2.txt", "other\n")
+  commitFile(fixture.repository, "tracked.txt", "main\n")
+  deepStrictEqual(
+    changedPathsOfCall("ses_merge", fixture, () => {
+      throws(() => git(fixture.worktree, ["merge", "-q", "--no-edit", "main"]))
+      commitFile(fixture.worktree, "tracked.txt", "session and main\n")
+    }),
+    ["tracked.txt"],
+  )
+})
+
+test("SRQ-AIA-011: an amended commit reports the files the call changed and not the whole commit", () => {
+  const fixture = createFixture("ses_amend")
+  commitFile(fixture.worktree, "own.txt", "own\n")
+  deepStrictEqual(
+    changedPathsOfCall("ses_amend", fixture, () => {
+      writeFileSync(join(fixture.worktree, "tracked.txt"), "amended\n")
+      git(fixture.worktree, ["commit", "-q", "-a", "--amend", "--no-edit"])
+    }),
+    ["tracked.txt"],
+  )
+})
+
+test("SRQ-AIA-011: without a reflog every committed path is reported, so no own file is lost", () => {
+  const fixture = createFixture("ses_no_reflog")
+  deepStrictEqual(
+    changedPathsOfCall("ses_no_reflog", fixture, () => {
+      commitFile(fixture.worktree, "own.txt", "own\n")
+      git(fixture.worktree, ["reflog", "expire", "--expire=all", "HEAD"])
+    }),
+    ["own.txt"],
+  )
 })

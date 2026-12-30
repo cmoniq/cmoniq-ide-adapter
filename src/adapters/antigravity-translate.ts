@@ -86,8 +86,8 @@ function translatePreInvocation(
   // Antigravity calls the model again for every step of a turn: only the first call of a
   // turn opens a prompt.
   if (record.invocationNum !== 0) return { ok: true, event: null }
-  const lastUserInput = readString(record, "lastUserInput")
-  if (!lastUserInput) return { ok: false, missingField: "lastUserInput" }
+  if (typeof record.lastUserInput !== "string") return { ok: false, missingField: "lastUserInput" }
+  const lastUserInput = record.lastUserInput
   const initialNumSteps = typeof record.initialNumSteps === "number" ? record.initialNumSteps : undefined
   const rawCwd = readString(record, "cwd")
   const rawTranscript = readString(record, "transcriptPath")
@@ -120,7 +120,10 @@ function translatePreInvocation(
  * the developer for a wakeup.
  */
 function promptOfTurn(tail: TranscriptTail | undefined, lastUserInput: string): SourcedValue<string> {
-  if (!tail || tail.type === USER_INPUT_ENTRY) return { value: lastUserInput, field: "lastUserInput" }
+  if (!tail || tail.type === USER_INPUT_ENTRY) {
+    if (lastUserInput === "" && tail?.content) return { value: tail.content, field: "transcript.content" }
+    return { value: lastUserInput, field: "lastUserInput" }
+  }
   if (tail.type === SYSTEM_MESSAGE_ENTRY && tail.content) return { value: tail.content, field: "transcript.content" }
   return { value: `wakeup of Antigravity (the transcript ends with ${tail.type})`, field: "transcript.type" }
 }

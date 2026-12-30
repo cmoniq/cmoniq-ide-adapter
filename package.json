@@ -1,6 +1,6 @@
 {
   "name": "@cmoniq/cmoniq-ide-adapter",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "description": "Unified hook events, actions, and settings adapter for agentic IDEs",
   "keywords": [
     "cmoniq",

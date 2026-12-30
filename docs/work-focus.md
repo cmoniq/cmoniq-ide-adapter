@@ -11,7 +11,7 @@ rizzstructions chose the knowledge of a session by itself, and it chose badly:
 - The craft domains matched on keywords. `requirements-engineering` never matched in a session full of
   requirement work, and `testing-and-reliability` stayed on in a session that was not about testing.
 - The project handbook matched on the repository. In a repository with many projects, "repository =
-  simon-workbench" is too coarse.
+  my-monorepo" is too coarse.
 - The work text kept the oldest 4000 characters of the digest, not the newest.
 
 ## The principle
