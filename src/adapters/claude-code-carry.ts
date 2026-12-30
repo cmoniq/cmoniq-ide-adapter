@@ -1,6 +1,7 @@
 import type { Action } from "../actions.js"
 import type { CarryContext } from "../adapter.js"
 import type { Event } from "../events.js"
+import type { CarriedActionOutcome, DetailedCarryResult } from "../handoff.js"
 import { asRecord, readString } from "./claude-code-translate.js"
 
 /** The hooks of Claude Code the interface uses, and the event each of them carries. */
@@ -61,49 +62,118 @@ export function claudeCodeCannotCarry(action: Action, event: Event): string | un
 }
 
 /**
+ * Encode carryable actions into Claude Code's native hook answer alongside one per-action
+ * handoff outcome aligned with `actions` (SRQ-AIA-002, SRQ-AIA-003).
+ */
+export function carryClaudeCodeDetailed(
+  actions: readonly Action[],
+  context: CarryContext,
+): DetailedCarryResult {
+  const hook = hookOf(context)
+
+  if (hook === "PreCompact") {
+    const limit = PRECOMPACT_MAX_CHARS - 1
+    let joined = ""
+    const outcomes: CarriedActionOutcome[] = []
+    for (const action of actions) {
+      if (action.kind !== "inform-compaction") {
+        outcomes.push({
+          status: "unconfirmed",
+          boundary: "none",
+          reason: "not encoded in Claude Code PreCompact stdout",
+        })
+        continue
+      }
+      if (action.text.length === 0) {
+        outcomes.push({
+          status: "unconfirmed",
+          boundary: "none",
+          reason: "empty compaction instruction omitted from PreCompact stdout",
+        })
+        continue
+      }
+      const start = joined.length === 0 ? 0 : joined.length + 2
+      joined = joined.length === 0 ? action.text : `${joined}\n\n${action.text}`
+      const end = joined.length
+      if (start >= limit) {
+        outcomes.push({
+          status: "unconfirmed",
+          boundary: "none",
+          reason: "truncated out by Claude Code PreCompact character limit",
+          truncated: true,
+        })
+      } else if (end > limit) {
+        outcomes.push({ status: "emitted", boundary: "hook-answer", truncated: true })
+      } else {
+        outcomes.push({ status: "emitted", boundary: "hook-answer" })
+      }
+    }
+    const answer = joined.length >= PRECOMPACT_MAX_CHARS ? joined.slice(0, limit) : joined
+    return { answer, outcomes }
+  }
+
+  // A guard refusal always wins over an ask prompt; the first refusal or first ask sets the decision.
+  const firstRefusalIndex = actions.findIndex((action) => action.kind === "refuse")
+  const firstAskIndex = actions.findIndex((action) => action.kind === "ask")
+  const winningDecisionIndex = firstRefusalIndex >= 0 ? firstRefusalIndex : firstAskIndex
+
+  const texts: string[] = []
+  const outcomes: CarriedActionOutcome[] = []
+  const hookSpecific: Record<string, unknown> = { hookEventName: hook }
+
+  for (let i = 0; i < actions.length; i += 1) {
+    const action = actions[i]!
+    if (action.kind === "say" || action.kind === "attach") {
+      if (action.text.length > 0) {
+        texts.push(action.text)
+        outcomes.push({ status: "emitted", boundary: "hook-answer" })
+      } else {
+        outcomes.push({
+          status: "unconfirmed",
+          boundary: "none",
+          reason: "empty text omitted from additionalContext",
+        })
+      }
+      continue
+    }
+    if (action.kind === "refuse" || action.kind === "ask") {
+      if (i === winningDecisionIndex) {
+        hookSpecific.permissionDecision = action.kind === "refuse" ? "deny" : "ask"
+        hookSpecific.permissionDecisionReason = action.reason
+        outcomes.push({ status: "emitted", boundary: "hook-answer" })
+      } else {
+        outcomes.push({
+          status: "unconfirmed",
+          boundary: "none",
+          reason:
+            firstRefusalIndex >= 0
+              ? "superseded by a refusal decision in the same hook answer"
+              : "superseded by an earlier ask decision in the same hook answer",
+        })
+      }
+      continue
+    }
+    outcomes.push({
+      status: "unconfirmed",
+      boundary: "none",
+      reason: "not encoded in Claude Code hookSpecificOutput",
+    })
+  }
+
+  const text = texts.join("\n\n")
+  if (text.length > 0) hookSpecific.additionalContext = text
+  const answer = Object.keys(hookSpecific).length === 1 ? undefined : { hookSpecificOutput: hookSpecific }
+  return { answer, outcomes }
+}
+
+/**
  * The answer Claude Code takes for the actions it can carry.
  *
  * A text goes into the context as `additionalContext`, a veto as the decision of the hook,
  * and the instruction of a compaction is the stdout of the hook.
  */
 export function carryClaudeCode(actions: readonly Action[], context: CarryContext): unknown {
-  const hook = hookOf(context)
-  const texts = actions
-    .filter((action) => action.kind === "say" || action.kind === "attach")
-    .map((action) => (action.kind === "say" || action.kind === "attach" ? action.text : ""))
-    .filter((text) => text.length > 0)
-  const refusal = actions.find((action) => action.kind === "refuse")
-  const question = actions.find((action) => action.kind === "ask")
-
-  if (hook === "PreCompact") {
-    // Every instruction of the compaction goes into the stdout of the hook, joined by an
-    // empty line: one instruction alone would hide the others.
-    const instructions = actions
-      .filter((action) => action.kind === "inform-compaction")
-      .map((action) => (action.kind === "inform-compaction" ? action.text : ""))
-    const instruction = instructions.join("\n\n")
-    // The answer of the hook stays below the size that Claude Code takes.
-    return instruction.length >= PRECOMPACT_MAX_CHARS
-      ? instruction.slice(0, PRECOMPACT_MAX_CHARS - 1)
-      : instruction
-  }
-
-  const hookSpecific: Record<string, unknown> = { hookEventName: hook }
-  if (refusal?.kind === "refuse") {
-    hookSpecific.permissionDecision = "deny"
-    hookSpecific.permissionDecisionReason = refusal.reason
-  }
-  if (question?.kind === "ask") {
-    // Claude Code asks the developer: the decision "ask" puts the question to him. The output of
-    // the hook can force a prompt, so the forced question of the interface is carried the same
-    // way (https://code.claude.com/docs/en/permissions.md, "Extend permissions with hooks").
-    hookSpecific.permissionDecision = "ask"
-    hookSpecific.permissionDecisionReason = question.reason
-  }
-  const text = texts.join("\n\n")
-  if (text.length > 0) hookSpecific.additionalContext = text
-  if (Object.keys(hookSpecific).length === 1) return undefined
-  return { hookSpecificOutput: hookSpecific }
+  return carryClaudeCodeDetailed(actions, context).answer
 }
 
 /** The hook of the event, taken from the payload when it carries it. */

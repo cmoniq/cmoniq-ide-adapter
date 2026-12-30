@@ -140,7 +140,7 @@ test("runHook and dispatchEvent evaluate mtime-cached global, per-IDE, per-tool,
     const logPath = join(scratch.dir, "lifecycle.log")
     const registeredTools = await loadRegisteredIdeTools({ env: scratch.env })
     const allTools: Tool[] = [
-      createLifecycleEventsTool({ logPath, activityPath: null }),
+      createLifecycleEventsTool({ logPath }),
       createAgentSettingsTool({ env: scratch.env }),
       ...registeredTools,
     ]

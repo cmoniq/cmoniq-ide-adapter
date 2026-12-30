@@ -82,9 +82,7 @@ One tool does everything: it starts a request, switches to the next one, and jud
 ### Request by request
 
 Exactly one focus is current. The agent works request by request, and only the knowledge of the current focus
-is delivered. Simon: *"we need to tell the agent to work request-by-request and inject only the relevant skills
-for the currently worked on request!!! this can be a sophisticated process, because that is where the value of
-my system is!!!"*
+is delivered — keeping context focused on the active request rather than loading every skill up front.
 
 ### When the focus must be renewed
 
@@ -135,8 +133,8 @@ Compactions, reads, searches, and long refactors on the same focused request do 
   3. squirrelevant treats every earlier section of a rizzstructions kind with that origin as no longer relevant
      and cuts it, immediately or cache-aware. A section of the same origin delivered after the terraform stays.
 
-  **Terraform vs landmark** (Simon, 2026-12-14): *"landmark mark the context, they don't give instructions"*.
-  A landmark only marks the context; a terraform instructs a change of it. This follows the existing division of
+  **Terraform vs landmark:** landmarks mark the context without giving instructions;
+  a terraform instructs a change of it. This follows the existing division of
   labour: the tool states a fact in the context, and squirrelevant owns the rule (just as a `rattorney.decision`
   landmark finishes the area of its request under squirrelevant's area rule).
 
@@ -146,7 +144,7 @@ Compactions, reads, searches, and long refactors on the same focused request do 
   not summarized. Telling the compaction to leave them out would only matter while squirrelevant holds cuts
   back for the cache, or when squirrelevant isn't in the path. It's added only if tracehound shows summaries
   carrying withdrawn rizzes.
-- **No "no longer applies" message** to the agent; Simon judged it unneeded.
+- **No "no longer applies" message** is emitted to the agent on withdrawal.
 - **Switching back** to an earlier request delivers its knowledge again. That context bloat is accepted in
   favour of skill adherence, and its cost is analysed later.
 

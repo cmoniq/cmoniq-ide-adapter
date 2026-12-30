@@ -1,5 +1,6 @@
 /** The run of the commands with which an IDE registers a plugin. */
 import { spawnSyncCommand } from "@cmoniq/cmoniq-config"
+import { connectTo } from "@cmoniq/cmoniq-logging"
 
 /** The longest time one command of an IDE may take. */
 export const REGISTRATION_COMMAND_TIMEOUT_MS = 60_000
@@ -29,6 +30,7 @@ export function runRegistrationCommands(
     const commandLine = [program, ...args].join(" ")
     let run
     try {
+      connectTo("agents", "cli")
       run = spawnSyncCommand(program, args, { env, encoding: "utf8", timeout: timeoutMs })
     } catch (error) {
       const cause = error instanceof Error ? error.message : String(error)

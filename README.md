@@ -46,7 +46,7 @@ const result = await runHook({
 if (result.stdout) process.stdout.write(result.stdout)
 ```
 
-`runHook` returns the stdout payload for the IDE, the normalized `event`, and the IDE-specific `answer`. Payloads with an unknown shape drop the event with a structured `WARN` log naming the IDE, version, and missing field.
+`runHook` returns the stdout payload for the IDE, the normalized `event`, the IDE-specific `answer`, and per-tool handoff `outcomes` at the last observable host boundary. Payloads with an unknown shape drop the event with a structured `WARN` log naming the IDE, version, and missing field.
 
 ## API
 
@@ -57,8 +57,9 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `createClaudeCodeAdapter()` | Adapter for Claude Code hook payloads and responses |
 | `createCodexAdapter()` | Adapter for Codex CLI and desktop hook payloads and responses |
 | `createAntigravityAdapter()` | Adapter for Antigravity hook payloads and responses |
-| `runHook(input)` | Translate a hook payload, dispatch to tools, and format the IDE response |
-| `dispatchEvent(event, tools)` | Dispatch a normalized event to tools stably sorted by ascending `Tool.order` (default `0`) and collect actions; every tool receives the capabilities of the IDE at the event |
+| `runHook(input)` | Translate a hook payload, dispatch to tools, run optional `commitAnswer` at the last host boundary, notify `Tool.onHandoff`, and format the IDE response (`stdout`, `event`, `answer`, `outcomes`) |
+| `dispatchEvent(event, tools)` | Dispatch a normalized event to tools stably sorted by ascending `Tool.order` (default `0`), collect actions, report per-tool `outcomes` (`emitted`, `replaced`, `uncarried`, `unconfirmed`, `failed`), and notify each originating tool's optional `onHandoff` callback |
+| `ToolHandoffOutcome`, `ActionHandoffOutcome`, `HandoffBoundary`, `ActionHandoffStatus`, `HookAnswerCommit` | Generic per-tool handoff outcome contract distinguishing confirmed host emission (`hook-answer`, `stdout-write`, `synthetic-write`, `result-mutation`, `compaction-system`, `permission-assert`, `compact-call`, `refusal-throw`) from `uncarried`, `unconfirmed`, and `failed` actions without parsing tool-specific IDs or prompt text |
 | `ToolEventContext` | Capabilities the dispatcher hands to a tool: `canSay` (the IDE can carry a text at the event) and `supportsContextMarks` (the IDE reads the context-section landmark markers) |
 | `orderTools(tools)` | Stably sort tools by ascending `Tool.order` (default `0`, lower runs first) |
 | `loadRegisteredIdeTools(options?)` | Load enabled `ideHooks` factories from `~/.config/cmoniq/cmoniq-tools.json` (skipping `enabled: false` tools and hooks), tagged with owning tool key and sorted by `Tool.order` |
@@ -105,6 +106,15 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `trigger-compaction` | Request programmatic session compaction (carried natively by OpenCode via `ctx.session.compact`; reported as uncarried on Claude Code, Codex, and Antigravity so tools can fall back cleanly) |
 
 An action that an IDE cannot execute is never simulated silently: the adapter notifies the requesting tool with the unsupported action name and IDE so the tool can choose a fallback.
+
+### Per-tool handoff outcomes & boundary guarantees
+
+Every tool may implement an optional `onHandoff(outcome: ToolHandoffOutcome)` callback (existing tools without `onHandoff` stay compatible), and both `dispatchEvent` and `runHook` return `outcomes` in tool dispatch order.
+
+- **What each `HandoffBoundary` proves:** `hook-answer` (encoded into the final native hook response), `stdout-write` (written by the CLI hook stdout committer), `synthetic-write` (OpenCode `ctx.session.synthetic` resolved), `result-mutation` (`input.result` updated on OpenCode `tool:execute.after`), `compaction-system` (`compaction.system` appended on OpenCode `compaction`), `permission-assert` (OpenCode `ctx.permission.assert` resolved), `compact-call` (OpenCode `ctx.session.compact` resolved), and `refusal-throw` (OpenCode `tool:execute.before` refusal thrown). **No boundary claims that the host model read or followed the text.**
+- **Unconfirmed vs. success:** a missing OpenCode `synthetic` / `compact` / `permission.assert` writer, an unattachable tool result, empty text, a decision shadowed by an earlier `refuse`, or an action skipped after a refusal reports `unconfirmed` (`boundary: "none"`), never `emitted`.
+- **Guard and log safety:** failures in `Tool.report()` or `Tool.onHandoff()` are isolated per tool, never alter a guard refusal, and log only safe structural fields (`ide`, `tool`, `action`/`event_kind`, `error_name`, `error_code`) without prompt or action text.
+- **Consumer compatibility & rollout:** minimum compatible release is `@cmoniq/cmoniq-ide-adapter >= 0.17.0` (additive minor release). Roll out in order: (1) release `ide-adapter >= 0.17.0`, (2) refresh installed IDE plugin slots (`wotter update` / `installIdePlugin`) so hook scripts pass `commitAnswer`, (3) release consumers requiring `onHandoff` / `outcomes` while treating legacy hosts without `onHandoff` as unconfirmed.
 
 ## Runtime off-switch & per-IDE toggles
 

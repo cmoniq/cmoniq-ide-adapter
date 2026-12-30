@@ -26,7 +26,7 @@ function scratchFolder(): string {
 test("the tool writes one line per event and names the IDE the event comes from", () => {
   const folder = scratchFolder()
   const logPath = join(folder, "lifecycle-events.log")
-  const tool = createLifecycleEventsTool({ logPath, activityPath: null })
+  const tool = createLifecycleEventsTool({ logPath })
 
   const events: Event[] = [
     { kind: "session.start", ide: "opencode", sessionId: "ses_1", cwd: "/work" },
@@ -55,7 +55,7 @@ test("the tool writes one line per event and names the IDE the event comes from"
 test("the events of Codex reach the log of the lifecycle (SRQ-AIA-007)", async () => {
   const folder = scratchFolder()
   const logPath = join(folder, "lifecycle-events.log")
-  const tool = createLifecycleEventsTool({ logPath, activityPath: null })
+  const tool = createLifecycleEventsTool({ logPath })
 
   // The payload of Codex 0.177.4 that was recorded before a call of the Bash tool.
   const before = readCodexPayload("0.177.4", "tool-before-bash.json")
@@ -77,7 +77,7 @@ test("the events of Codex reach the log of the lifecycle (SRQ-AIA-007)", async (
 
   // The same events reach the log through the runner, as the hook of Codex writes them.
   const runnerLog = join(folder, "runner.log")
-  const runnerTool = createLifecycleEventsTool({ logPath: runnerLog, activityPath: null })
+  const runnerTool = createLifecycleEventsTool({ logPath: runnerLog })
   await runHook({
     adapter,
     tools: [runnerTool],
@@ -92,7 +92,7 @@ test("the events of Codex reach the log of the lifecycle (SRQ-AIA-007)", async (
 test("an observation is written down with its hook and its numbers (SRQ-AIA-008)", () => {
   const folder = scratchFolder()
   const logPath = join(folder, "lifecycle-events.log")
-  const tool = createLifecycleEventsTool({ logPath, activityPath: null })
+  const tool = createLifecycleEventsTool({ logPath })
 
   deepStrictEqual(
     tool.handle({
@@ -116,7 +116,7 @@ test("an observation is written down with its hook and its numbers (SRQ-AIA-008)
 
 test("the tool of the log of the lifecycle is an observational one (SRQ-AIA-008)", () => {
   const folder = scratchFolder()
-  const tool = createLifecycleEventsTool({ logPath: join(folder, "lifecycle-events.log"), activityPath: null })
+  const tool = createLifecycleEventsTool({ logPath: join(folder, "lifecycle-events.log") })
 
   strictEqual(tool.observational, true, "the tool only watches the lifecycle")
 })
@@ -131,7 +131,7 @@ test("the log is rotated when it has grown past its bound and the archives stay 
   const logPath = join(folder, "lifecycle-events.log")
   writeFileSync(logPath, "x".repeat(1024 * 1024))
 
-  const tool = createLifecycleEventsTool({ logPath, activityPath: null })
+  const tool = createLifecycleEventsTool({ logPath })
   tool.handle({ kind: "prompt", ide: "opencode", sessionId: "ses_1", prompt: "after the rotation", origin: "user", marks: [], ideDetails: {}, sources: {} })
 
   const archives = readdirSync(folder).filter((name) => name.startsWith("lifecycle-events-"))
@@ -157,9 +157,6 @@ test("a failure of the log is reported and does not stop the session", () => {
   const failures: string[] = []
   const options: LifecycleEventsOptions = {
     logPath: join(blocker, "lifecycle-events.log"),
-    // The heartbeat of taskybara is not part of these tests: a test that wrote it would pause
-    // the real taskybara of the machine.
-    activityPath: null,
     log: (line) => failures.push(line),
   }
   const tool = createLifecycleEventsTool(options)

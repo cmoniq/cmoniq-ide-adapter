@@ -1,5 +1,6 @@
 import type { Action } from "./actions.js"
 import type { AgenticIde, Event } from "./events.js"
+import type { ToolHandoffOutcome } from "./handoff.js"
 import type { ToolHost } from "./host.js"
 
 /**
@@ -26,6 +27,8 @@ export interface ToolEventContext {
   readonly canSay: boolean
   /** Whether the IDE consumes squirrelevant context-section landmark wrappers. */
   readonly supportsContextMarks: boolean
+  /** Whether the dispatcher will invoke `Tool.onHandoff` after the last observable host boundary. */
+  readonly reportsHandoff?: boolean
 }
 
 /**
@@ -77,6 +80,15 @@ export interface Tool {
   report?(
     report: ActionReport,
   ): Promise<readonly Action[] | void> | readonly Action[] | void
+  /**
+   * Optional callback invoked after the adapter reaches the last observable host boundary for
+   * this event, reporting the exact handoff disposition of every action this tool requested
+   * (including any replacements returned from `report()`).
+   *
+   * Errors thrown here are caught and logged without prompt or action text, and never alter the
+   * host answer or guard decision.
+   */
+  onHandoff?(outcome: ToolHandoffOutcome): Promise<void> | void
 }
 
 /** Default dispatch priority when a tool omits `order` or passes a non-finite number. */

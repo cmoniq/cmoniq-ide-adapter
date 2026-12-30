@@ -80,6 +80,7 @@ async function loadPackModule(name) {
     console.error(`pack_plugin: ${module} is missing - build the packages first (npm run build)`)
     process.exit(1)
   }
+  // connection: outside — the build of ide-adapter itself
   return import(pathToFileURL(module).href)
 }
 

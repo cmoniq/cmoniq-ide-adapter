@@ -32,6 +32,7 @@ export function sendHookToDaemon(
       resolve(outcome)
     }
 
+    // connection: outside — the hook daemon of ide-adapter itself
     const socket = createConnection(socketPath)
     const timer = setTimeout(() => {
       done({ status: "unavailable", code: "ETIMEDOUT", reason: `hook daemon timed out after ${timeoutMs}ms` })

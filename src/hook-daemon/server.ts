@@ -150,6 +150,7 @@ async function startLockedHookDaemon(
 ): Promise<HookDaemonHandle> {
   const baseEnv = options.env ?? process.env
   const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_HOOK_DAEMON_IDLE_MS
+  // connection: outside — a module of ide-adapter itself
   const interfaceMod = (await import(pathToFileURL(options.modulePath).href)) as InterfaceModuleLike
   const factoryFn = interfaceMod[options.adapterFactory]
   if (typeof factoryFn !== "function") {

@@ -7,8 +7,8 @@ draft_state: ai-generated
 
 # UC-AIA-001 — Connect a tool once and have it work in every agentic IDE
 
-> **Status:** Implemented. The code satisfies every row of UC-AIA-001 (SRQ-AIA-001, 002, 003, 006, 007, 008, 009,
-> 011, 012, 013, 014, 015, 016, 017, 018, 019, 020, 021 and 022).
+> **Status:** Partly built. SRQ-AIA-001, 002, 003, 006, 007, 008, 009,
+> 011, 012, 013, 014, 015, 016, 017, 018, 019, 020, 021, 022, 024 and 025 are implemented; SRQ-AIA-026 (local live session discovery, focus/attach, and live messaging) is open.
 >
 > **Required by:** [PRQ-AIA-001](../intent/PRQ-AIA-001-the-tools-of-simon-ide-reach-every-agentic-ide-through-one-interface.md)
 
@@ -24,4 +24,4 @@ draft_state: ai-generated
   rattorney the name of the unsupported action and the name of the agentic IDE.
 
 The rows are SRQ-AIA-001, 002, 003, 006, 007, 008, 009, 011, 012, 013, 014, 015, 016, 017, 018, 019,
-020, 021 and 022 in [the system requirements](../system-requirements/ide-adapter.md).
+020, 021, 022, 024, 025 and 026 in [the system requirements](../system-requirements/ide-adapter.md).

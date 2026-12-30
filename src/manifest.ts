@@ -120,6 +120,7 @@ export async function loadRegisteredIdeTools(options: LoadRegisteredToolsOptions
         continue
       }
       try {
+        // connection: outside — a hook module, which the entry of its tool in the registry proves
         mod = (await import(pathToFileURL(hook.entry).href)) as Record<string, unknown>
         modules.set(hook.entry, mod)
       } catch (err) {

@@ -92,7 +92,7 @@ test("OpenCode built-in lifecycle-events-logging and session-worktree bus handle
     } as unknown as OpenCodeProgramContext
 
     const stop = await createOpenCodeProgram(ctx, {
-      tools: [createLifecycleEventsTool({ logPath, activityPath: null })],
+      tools: [createLifecycleEventsTool({ logPath })],
       logger: makeLogger(),
       env: scratch.env,
     })

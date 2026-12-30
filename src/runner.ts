@@ -6,6 +6,12 @@ import {
 } from "./changed-paths/changed-paths-tracker.js"
 import { dispatchEvent } from "./dispatcher.js"
 import type { Event } from "./events.js"
+import {
+  formatHookStdout,
+  type HandoffBoundary,
+  type HookAnswerCommit,
+  type ToolHandoffOutcome,
+} from "./handoff.js"
 import type { ToolHost } from "./host.js"
 import { createInterfaceLogger, type Logger } from "./logging.js"
 import { isRuntimeToggleEnabled } from "./runtime-toggles.js"
@@ -27,6 +33,11 @@ export interface HookRunInput {
   readonly logger?: Logger
   /** Environment checked for runtime toggles (`CMONIQ_DISABLED`, `CMONIQ_TOOLS_FILE`). */
   readonly env?: NodeJS.ProcessEnv
+  /**
+   * Optional host commit step executed at the last observable host boundary before notifying
+   * participating tools via `Tool.onHandoff`.
+   */
+  readonly commitAnswer?: (commit: HookAnswerCommit) => HandoffBoundary | void | Promise<HandoffBoundary | void>
 }
 
 /** What the runner answers to the agentic IDE. */
@@ -37,6 +48,8 @@ export interface HookRunResult {
   readonly event?: Event
   /** The answer of the agentic IDE - the plugin of an agentic IDE applies it to its payload. */
   readonly answer?: unknown
+  /** Per-tool handoff outcomes at the last observable host boundary, in tool dispatch order. */
+  readonly outcomes: readonly ToolHandoffOutcome[]
 }
 
 /**
@@ -52,7 +65,7 @@ export interface HookRunResult {
 export async function runHook(input: HookRunInput): Promise<HookRunResult> {
   const env = input.env ?? process.env
   if (!isRuntimeToggleEnabled({ ide: input.adapter.ide, env, logger: input.logger })) {
-    return { stdout: "" }
+    return { stdout: "", outcomes: [] }
   }
   const translation = input.adapter.translate(input.payload)
   // A context of the caller wins: a program that runs the hook of an IDE session in a context
@@ -86,7 +99,7 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
         uncarried: 0,
       })
       call.end("dropped")
-      return { stdout: "" }
+      return { stdout: "", outcomes: [] }
     }
 
     const event = translation.event
@@ -101,7 +114,7 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
         uncarried: 0,
       })
       call.end("no_event")
-      return { stdout: "" }
+      return { stdout: "", outcomes: [] }
     }
     if (event.kind === "prompt" && event.origin === "unknown") {
       // No mark explains the prompt: the line names the program that still sends prompts without
@@ -127,6 +140,7 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
       { event: enrichedEvent, payload: input.payload },
       logger,
       env,
+      input.commitAnswer === undefined ? {} : { commitAnswer: input.commitAnswer },
     )
     call.set({
       ide: input.adapter.ide,
@@ -137,7 +151,12 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
       uncarried: result.uncarried.length - result.replaced,
     })
     call.end("answered")
-    return { stdout: toStdout(result.answer), event: enrichedEvent, answer: result.answer }
+    return {
+      stdout: formatHookStdout(result.answer),
+      event: enrichedEvent,
+      answer: result.answer,
+      outcomes: result.outcomes,
+    }
   }
 
   return sessionKey ? await withContext({ cmon_session: sessionKey }, execute) : await execute()
@@ -190,11 +209,4 @@ function describePayloadShape(payload: unknown): { payload_kind?: string; presen
 /** Whether the value is a plain object - the shape a payload carries its fields in. */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-}
-
-/** The text the agentic IDE reads: the answer as it is, or the answer as JSON. */
-function toStdout(answer: unknown): string {
-  if (answer === undefined || answer === null) return ""
-  if (typeof answer === "string") return answer
-  return JSON.stringify(answer)
 }

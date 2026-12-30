@@ -8,7 +8,7 @@
  * effect.
  *
  * The lock holds the entries that are approved. The proposals come from two sources: the tools
- * that ask for permissions in their registry entry, and the personal file of Simon. `approve`
+ * that ask for permissions in their registry entry, and the user's personal permissions file. `approve`
  * writes the lock, the writer of the IDE merges the lock into the file of the IDE.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -33,7 +33,7 @@ export interface ApprovedSettings {
   readonly entries?: readonly PermissionEntry[]
 }
 
-/** The personal permissions of Simon: the file that the repository holds and that a symlink puts in place. */
+/** User-authored personal permissions loaded from `~/.config/cmoniq/agent-settings.json`. */
 export interface PersonalSettings {
   readonly entries?: readonly PermissionEntry[]
 }
@@ -43,7 +43,7 @@ export function approvedSettingsPath(env: NodeJS.ProcessEnv = process.env): stri
   return join(xdgConfigHome(env), "cmoniq", "agent-settings.lock.json")
 }
 
-/** The file of the personal permissions of Simon. */
+/** Path to the user-authored personal permissions file. */
 export function personalSettingsPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(xdgConfigHome(env), "cmoniq", "agent-settings.json")
 }
@@ -117,7 +117,7 @@ export function toolProposals(env: NodeJS.ProcessEnv = process.env): { readonly 
   return proposals
 }
 
-/** The personal permissions of Simon. */
+/** Read user-authored personal permission proposals. */
 export function personalProposals(env: NodeJS.ProcessEnv = process.env): PermissionEntry[] {
   const personal = readJsonFile(personalSettingsPath(env)) as PersonalSettings
   return entriesOf(personal.entries, "the personal settings")

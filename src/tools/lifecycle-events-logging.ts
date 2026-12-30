@@ -8,7 +8,7 @@
  * The tool answers with no action: it only observes (the Terms of the interface).
  */
 
-import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { Action } from "../actions.js"
 import type { Event } from "../events.js"
@@ -31,16 +31,8 @@ export const LIFECYCLE_EVENTS_MAX_FILES = 30
 export interface LifecycleEventsOptions {
   /** The file the events are written to. The default: the log of the interface in the home. */
   readonly logPath?: string
-  /** Optional interactive-activity heartbeat file touched for taskybara D6 preemption. */
-  readonly activityPath?: string | null
   /** Where the tool writes what it has to say about its own failures. */
   readonly log?: (line: string) => void
-}
-
-/** Default heartbeat file watched by taskybara to pause new batch spawns during interactive work (D6). */
-export function interactiveActivityPath(env: NodeJS.ProcessEnv = process.env): string {
-  const stateDir = env.XDG_STATE_HOME?.trim() || join(homeDir(env), ".local", "state")
-  return join(stateDir, "taskybara", "interactive-activity")
 }
 
 /**
@@ -62,21 +54,12 @@ export function lifecycleEventsLogPath(env: NodeJS.ProcessEnv = process.env): st
  */
 export function createLifecycleEventsTool(options: LifecycleEventsOptions = {}): Tool {
   const logPath = options.logPath ?? lifecycleEventsLogPath()
-  const activityPath = options.activityPath === null ? undefined : (options.activityPath ?? interactiveActivityPath())
 
   return {
     id: "lifecycle-events-logging",
     observational: true,
     handle(event: Event): readonly Action[] {
       writeLifecycleEvent(logPath, event, options.log)
-      if (activityPath && !process.env.TASKYBARA_TASK_ID) {
-        try {
-          mkdirSync(dirname(activityPath), { recursive: true })
-          writeFileSync(activityPath, `${new Date().toISOString()}\n`, "utf8")
-        } catch {
-          // Never interrupt an interactive session if the heartbeat file cannot be written.
-        }
-      }
       return []
     },
   }

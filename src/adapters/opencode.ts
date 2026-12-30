@@ -1,5 +1,10 @@
 import type { Adapter } from "../adapter.js"
-import { carryOpenCode, openCodeCannotCarry, type OpenCodeContext } from "./opencode-carry.js"
+import {
+  carryOpenCode,
+  carryOpenCodeDetailed,
+  openCodeCannotCarry,
+  type OpenCodeContext,
+} from "./opencode-carry.js"
 import { createOpenCodeEventTranslator } from "../programs/opencode-events.js"
 import { OPENCODE_VERSION, translateOpenCodePayload } from "./opencode-translate.js"
 
@@ -30,5 +35,6 @@ export function createOpenCodeAdapter(
     translate: (payload) => translateOpenCodePayload(payload, bus),
     cannotCarry: openCodeCannotCarry,
     carry: (actions, context) => carryOpenCode(actions, context, ctx),
+    carryWithOutcomes: (actions, context) => carryOpenCodeDetailed(actions, context, ctx),
   }
 }

@@ -11,7 +11,6 @@ import { join, relative, isAbsolute } from "node:path"
 import {
   AGENTIC_IDES,
   isolatedIdeEnv,
-  interactiveActivityPath,
   lifecycleEventsLogPath,
   opencodeConfigDir,
   pluginAreaDir,
@@ -48,7 +47,7 @@ test("every IDE keeps its skills and its plugins inside the root", () => {
 test("the logs and the state ide-adapter writes lie inside the root", () => {
   const root = "/tmp/isolated"
   const env = { ...realMachineEnv, ...isolatedIdeEnv(root) }
-  for (const path of [lifecycleEventsLogPath(env), interactiveActivityPath(env), serverLogPath(env)]) {
+  for (const path of [lifecycleEventsLogPath(env), serverLogPath(env)]) {
     assert.ok(isInside(path, root), path)
   }
 })
@@ -57,6 +56,5 @@ test("a location without its XDG variable follows the HOME of the env, not the h
   const env: NodeJS.ProcessEnv = { HOME: "/tmp/only-home" }
   assert.equal(opencodeConfigDir(env), join("/tmp/only-home", ".config", "opencode"))
   assert.equal(lifecycleEventsLogPath(env).startsWith(join("/tmp/only-home", ".local", "state")), true)
-  assert.equal(interactiveActivityPath(env).startsWith(join("/tmp/only-home", ".local", "state")), true)
   assert.equal(serverLogPath(env).startsWith(join("/tmp/only-home", ".local", "share")), true)
 })

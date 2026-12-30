@@ -15,9 +15,8 @@
  */
 
 // The key of the claimed events on the global object of the process. The symbol is
-// registered, so every instance of the plugin finds the same set. The name is the one of
-// the harness, so the two never claim the same event twice while both of them are live.
-const CLAIMED_EVENTS_KEY = Symbol.for("simon-harness.claimed-events.v1")
+// registered so every loaded instance of ide-adapter shares the same deduplication set.
+const CLAIMED_EVENTS_KEY = Symbol.for("cmoniq-ide-adapter.claimed-events.v1")
 
 // The bound of the claimed events: the set of the ids must not grow without a bound, the
 // oldest claim is dropped when the set passes it.

@@ -1,5 +1,6 @@
 import type { Action } from "./actions.js"
 import type { AgenticIde, Event } from "./events.js"
+import type { DetailedCarryResult } from "./handoff.js"
 
 /**
  * The translation of a payload: the event it carries, or the field it does not carry.
@@ -44,4 +45,13 @@ export interface Adapter {
   cannotCarry(action: Action, event: Event): string | undefined
   /** The answer the agentic IDE takes for the actions it can carry. */
   carry(actions: readonly Action[], context: CarryContext): unknown | Promise<unknown>
+  /**
+   * Optional detailed carry returning both the native IDE answer and one per-action outcome
+   * aligned with `actions` (SRQ-AIA-002, SRQ-AIA-003). Custom adapters that omit this method
+   * continue working via `carry()`.
+   */
+  carryWithOutcomes?(
+    actions: readonly Action[],
+    context: CarryContext,
+  ): DetailedCarryResult | Promise<DetailedCarryResult>
 }

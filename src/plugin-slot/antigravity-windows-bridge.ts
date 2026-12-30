@@ -37,6 +37,7 @@ export function detectWindowsAntigravityConfigDir(
 
   const cmdExe = existsSync(WSL_CMD_EXE) ? WSL_CMD_EXE : "cmd.exe"
   try {
+    // connection: outside — the command line of Windows
     const rawHome = execFileSync(cmdExe, ["/c", "echo", "%USERPROFILE%"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],

@@ -1,6 +1,7 @@
 import type { Action } from "../actions.js"
 import type { CarryContext } from "../adapter.js"
 import type { Event } from "../events.js"
+import type { CarriedActionOutcome, DetailedCarryResult } from "../handoff.js"
 
 /** The answer of Antigravity: the keys the CLI reads, and nothing else. */
 export interface AntigravityAnswer {
@@ -45,6 +46,78 @@ export function antigravityCannotCarry(action: Action, event: Event): string | u
 }
 
 /**
+ * Encode carryable actions into Antigravity's native hook answer alongside one per-action
+ * handoff outcome aligned with `actions` (SRQ-AIA-002, SRQ-AIA-003).
+ */
+export function carryAntigravityDetailed(
+  actions: readonly Action[],
+  _context: CarryContext,
+): DetailedCarryResult {
+  const steps: AntigravityStep[] = []
+  const firstRefusalIndex = actions.findIndex((action) => action.kind === "refuse")
+  const firstAskIndex = actions.findIndex((action) => action.kind === "ask")
+  const winningDecisionIndex = firstRefusalIndex >= 0 ? firstRefusalIndex : firstAskIndex
+
+  let decision: AntigravityAnswer["decision"]
+  let reason: string | undefined
+  for (let i = 0; i < actions.length; i += 1) {
+    const action = actions[i]!
+    if (action.kind === "say" && action.text.length > 0) {
+      steps.push({ systemMessage: { systemMessage: action.text } })
+    } else if (i === winningDecisionIndex) {
+      if (action.kind === "refuse") {
+        decision = "deny"
+        reason = action.reason
+      } else if (action.kind === "ask") {
+        decision = action.forced ? "force_ask" : "ask"
+        reason = action.reason
+      }
+    }
+  }
+
+  const emittedSteps = steps.length > 0
+  const outcomes: CarriedActionOutcome[] = actions.map((action, i) => {
+    if (action.kind === "say") {
+      return action.text.length > 0
+        ? { status: "emitted", boundary: "hook-answer" }
+        : { status: "unconfirmed", boundary: "none", reason: "empty text omitted from injectSteps" }
+    }
+    if (action.kind === "refuse" || action.kind === "ask") {
+      if (emittedSteps) {
+        return {
+          status: "unconfirmed",
+          boundary: "none",
+          reason: "omitted because Antigravity returned injectSteps",
+        }
+      }
+      if (i === winningDecisionIndex) {
+        return { status: "emitted", boundary: "hook-answer" }
+      }
+      return {
+        status: "unconfirmed",
+        boundary: "none",
+        reason:
+          firstRefusalIndex >= 0
+            ? "superseded by a refusal decision in the same hook answer"
+            : "superseded by an earlier ask decision in the same hook answer",
+      }
+    }
+    return {
+      status: "unconfirmed",
+      boundary: "none",
+      reason: "not encoded in Antigravity hook answer",
+    }
+  })
+
+  const answer: AntigravityAnswer | undefined = emittedSteps
+    ? { injectSteps: steps }
+    : decision
+      ? { decision, reason }
+      : undefined
+  return { answer, outcomes }
+}
+
+/**
  * Carry the actions of the tools into the answer of Antigravity.
  *
  * A text reaches the agent as an injected system message; a refusal stops the tool call
@@ -52,40 +125,7 @@ export function antigravityCannotCarry(action: Action, event: Event): string | u
  */
 export function carryAntigravity(
   actions: readonly Action[],
-  _context: CarryContext,
+  context: CarryContext,
 ): AntigravityAnswer | undefined {
-  const steps: AntigravityStep[] = []
-  let decision: AntigravityAnswer["decision"]
-  let reason: string | undefined
-  for (const action of actions) {
-    switch (action.kind) {
-      case "say": {
-        steps.push({ systemMessage: { systemMessage: action.text } })
-        break
-      }
-      case "refuse": {
-        decision = "deny"
-        reason = action.reason
-        break
-      }
-      case "ask": {
-        // Antigravity asks the developer: the decision "ask" puts the question to him, the
-        // decision "force_ask" puts it to him even when the permissions of the CLI would carry
-        // the call out.
-        decision = action.forced ? "force_ask" : "ask"
-        reason = action.reason
-        break
-      }
-      case "attach":
-      case "inform-compaction":
-      case "trigger-compaction":
-      case "withdraw": {
-        // The dispatcher never carries them: the adapter cannot carry these actions.
-        break
-      }
-    }
-  }
-  if (steps.length > 0) return { injectSteps: steps }
-  if (decision) return { decision, reason }
-  return undefined
+  return carryAntigravityDetailed(actions, context).answer as AntigravityAnswer | undefined
 }

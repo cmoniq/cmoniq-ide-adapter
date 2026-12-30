@@ -6,7 +6,7 @@ import { OPENCODE_VERSION } from "../adapters/opencode-translate.js"
 import { claimEventOnce } from "../event-claim.js"
 import { createInterfaceLogger, type Logger } from "../logging.js"
 import { resolveIdePid } from "../resolve-ide-pid.js"
-import { runHook } from "../runner.js"
+import { runHook, type HookRunInput } from "../runner.js"
 import { isRuntimeToggleEnabled } from "../runtime-toggles.js"
 import type { Tool } from "../tool.js"
 import { createOpenCodeEventTranslator, isIgnoredOpenCodeBusEvent } from "./opencode-events.js"
@@ -112,14 +112,19 @@ export async function createOpenCodeProgram(
   const logger: Logger = options.logger ?? createInterfaceLogger()
   const env = options.env ?? process.env
 
-  // The adapter of the interface carries a `say` into the transcript of the session: the
-  // synthetic text of OpenCode answers with a promise, the context of the program does not.
+  // The adapter of the interface carries a `say` into the transcript of the session only when
+  // the OpenCode host exposes `ctx.session.synthetic`; omitting it lets the adapter distinguish
+  // a missing synthetic writer (`unconfirmed`) from a resolved write (`synthetic-write`).
   const adapterContext: OpenCodeContext = {
     session: {
-      synthetic: async (input) => {
-        await ctx.session.synthetic?.({ sessionID: input.sessionID, text: input.text })
-      },
-      ...(ctx.session.compact
+      ...(typeof ctx.session.synthetic === "function"
+        ? {
+            synthetic: async (input) => {
+              await ctx.session.synthetic?.({ sessionID: input.sessionID, text: input.text })
+            },
+          }
+        : {}),
+      ...(typeof ctx.session.compact === "function"
         ? {
             compact: async (input) => {
               await ctx.session.compact?.({ sessionID: input.sessionID })
@@ -161,7 +166,11 @@ export async function createOpenCodeProgram(
   const tools = options.tools.filter(tool => tool !== lifecycle)
 
   /** One hook of OpenCode: the payload becomes the event of the interface. */
-  const answerHook = async (kind: string, payload: unknown): Promise<unknown> => {
+  const answerHook = async (
+    kind: string,
+    payload: unknown,
+    commitAnswer?: HookRunInput["commitAnswer"],
+  ): Promise<unknown> => {
     const idePid = resolveIdePid(adapter.ide)
     const result = await runHook({
       adapter,
@@ -170,6 +179,7 @@ export async function createOpenCodeProgram(
       logger,
       env,
       ...(idePid === undefined ? {} : { idePid }),
+      ...(commitAnswer === undefined ? {} : { commitAnswer }),
     })
     return result.answer
   }
@@ -184,23 +194,30 @@ export async function createOpenCodeProgram(
   })
 
   ctx.tool.hook("execute.after", async (input: never) => {
-    // A text on the result of the call rides on the result the hook changes.
-    const answer = (await answerHook("tool.after", input)) as { result?: unknown } | undefined
-    if (answer && answer.result !== undefined) (input as { result?: unknown }).result = answer.result
+    // A text on the result of the call rides on the result the hook changes; commit before
+    // `Tool.onHandoff` so tools observe the completed `result-mutation` boundary.
+    await answerHook("tool.after", input, ({ answer }) => {
+      const next = (answer as { result?: unknown } | undefined)?.result
+      if (next === undefined) return
+      ;(input as { result?: unknown }).result = next
+      return "result-mutation"
+    })
   })
 
   ctx.session.hook("compaction", async (input: never) => {
-    const answer = (await answerHook("compaction", input)) as { system?: readonly string[] } | undefined
-    const instructions = answer?.system ?? []
-    if (instructions.length === 0) return
-    // The instructions go into the system prompt of the compaction. A result would replace the
-    // summary that OpenCode writes with the summary of the tool (SRQ-AIA-002).
-    const compaction = input as { system?: Array<{ type: string; text: string }> }
-    const system = compaction.system ?? []
-    for (const text of instructions) {
-      system.push({ type: "text", text })
-    }
-    compaction.system = system
+    await answerHook("compaction", input, ({ answer }) => {
+      const instructions = (answer as { system?: readonly string[] } | undefined)?.system ?? []
+      if (instructions.length === 0) return
+      // The instructions go into the system prompt of the compaction. A result would replace the
+      // summary that OpenCode writes with the summary of the tool (SRQ-AIA-002).
+      const compaction = input as { system?: Array<{ type: string; text: string }> }
+      const system = compaction.system ?? []
+      for (const text of instructions) {
+        system.push({ type: "text", text })
+      }
+      compaction.system = system
+      return "compaction-system"
+    })
   })
 
   const controller = new AbortController()

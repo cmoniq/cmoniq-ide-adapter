@@ -2,6 +2,25 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.17.0 - 2026-12-30
+
+### Breaking
+
+- Remove `interactiveActivityPath()` and the option `activityPath`. The adapter no longer writes the activity file, because nothing reads it.
+
+### Added
+
+- Find the live IDE sessions on this computer, bring the window of a session to the front, and send a message to a session: `inspectLocalLiveSessions`, `focusLocalLiveSession` and `sendLocalLiveMessage`.
+- Report for every tool what happened to its actions: `runHook` and `dispatchEvent` return `outcomes` (`emitted`, `replaced`, `uncarried`, `unconfirmed` or `failed`), and a tool can receive its own outcome through the optional callback `onHandoff`. `reportsHandoff` on the event context tells a tool whether the host supports this.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-logging` `^0.8.0`.
+
+### Documentation
+
+- Describe what each handoff outcome proves, and in which order to update the adapter, the installed IDE plugins and the tools.
+
 ## 0.16.1 - 2026-12-30
 
 ### Fixed

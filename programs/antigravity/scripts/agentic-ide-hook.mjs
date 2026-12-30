@@ -93,13 +93,20 @@ async function main() {
     for (const tool of tools) tool.attach?.(toolHost)
   }
   const idePid = typeof interfaceModule.resolveIdePid === "function" ? interfaceModule.resolveIdePid(adapter.ide) : undefined
+  let wroteStdout = false
   const result = await interfaceModule.runHook({
     adapter,
     tools,
     payload,
     ...(idePid === undefined ? {} : { idePid }),
+    commitAnswer: ({ stdout }) => {
+      if (!stdout) return
+      process.stdout.write(stdout)
+      wroteStdout = true
+      return "stdout-write"
+    },
   })
-  if (result.stdout) process.stdout.write(result.stdout)
+  if (!wroteStdout && result.stdout) process.stdout.write(result.stdout)
 }
 
 try {

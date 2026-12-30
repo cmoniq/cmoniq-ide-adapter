@@ -37,7 +37,7 @@ function programWith(events: RawEvent[], logPath: string, console: string[]) {
       },
     },
   })
-  const tool = createLifecycleEventsTool({ logPath, activityPath: null })
+  const tool = createLifecycleEventsTool({ logPath })
   return createOpenCodeProgram(ctx, { tools: [tool], logger })
 }
 

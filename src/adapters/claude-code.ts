@@ -1,5 +1,9 @@
 import type { Adapter } from "../adapter.js"
-import { carryClaudeCode, claudeCodeCannotCarry } from "./claude-code-carry.js"
+import {
+  carryClaudeCode,
+  carryClaudeCodeDetailed,
+  claudeCodeCannotCarry,
+} from "./claude-code-carry.js"
 import {
   CLAUDE_CODE_IDE,
   CLAUDE_CODE_VERSION,
@@ -7,7 +11,11 @@ import {
 } from "./claude-code-translate.js"
 
 export { CLAUDE_CODE_IDE, CLAUDE_CODE_VERSION } from "./claude-code-translate.js"
-export { carryClaudeCode, claudeCodeCannotCarry } from "./claude-code-carry.js"
+export {
+  carryClaudeCode,
+  carryClaudeCodeDetailed,
+  claudeCodeCannotCarry,
+} from "./claude-code-carry.js"
 export { translateClaudeCodePayload } from "./claude-code-translate.js"
 
 /**
@@ -22,5 +30,6 @@ export function createClaudeCodeAdapter(): Adapter {
     translate: translateClaudeCodePayload,
     cannotCarry: claudeCodeCannotCarry,
     carry: carryClaudeCode,
+    carryWithOutcomes: carryClaudeCodeDetailed,
   }
 }
