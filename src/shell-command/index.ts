@@ -1,8 +1,8 @@
 /**
  * The module that reads a shell command.
  *
- * The module says what the shell reads in a command and whether the command writes. It holds no
- * gate: each tool decides what a write means for its own work.
+ * The module says what the shell reads in a command and classifies it into `"read"`, `"write"`,
+ * or `"uncertain"`. It holds no gate: each tool decides what each class means for its own work.
  */
 
 export {
@@ -19,10 +19,14 @@ export { shellWords, splitShellCommands, splitShellParts, withoutKeywords } from
 export { takeRedirections, type TakenRedirections } from "./take-redirections.js"
 
 export {
+  classifyCommand,
+  classifySed,
+  classifyShellCommand,
   commandWrites,
   gitSubCommand,
   sedWrites,
   shellCommandWrites,
   unwrapInvocation,
   type Invocation,
+  type ShellCommandClass,
 } from "./judge-shell-command.js"

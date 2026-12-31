@@ -7,13 +7,26 @@
  * read only.
  */
 
-const AWK_OPAQUE_FLAGS = new Set(["-f", "--file", "-E", "--exec", "-i", "--include", "-l", "--load", "-o", "--pretty-print", "-p", "--profile"])
-const AWK_OPAQUE_SHORT = ["-f", "-E", "-i", "-l", "-o", "-p"]
-const AWK_OPAQUE_LONG = ["--file=", "--exec=", "--include=", "--load=", "--pretty-print=", "--profile="]
+import { combineShellCommandClass, type ShellCommandClass } from "./shell-command-class.js"
+
+const AWK_WRITE_FLAGS = new Set(["-o", "--pretty-print", "-p", "--profile"])
+const AWK_WRITE_SHORT = ["-o", "-p"]
+const AWK_WRITE_LONG = ["--pretty-print=", "--profile="]
+const AWK_OPAQUE_FLAGS = new Set(["-f", "--file", "-E", "--exec", "-i", "--include", "-l", "--load"])
+const AWK_OPAQUE_SHORT = ["-f", "-E", "-i", "-l"]
+const AWK_OPAQUE_LONG = ["--file=", "--exec=", "--include=", "--load="]
 const AWK_VALUE_FLAGS = new Set(["-F", "--field-separator", "-v", "--assign"])
 const AWK_SOURCE_FLAGS = new Set(["-e", "--source"])
 const AWK_HELP_FLAGS = new Set(["-h", "--help", "-V", "--version"])
 const AWK_NON_VALUE_KEYWORDS = new Set(["print", "printf", "return", "if", "while", "for", "in", "else", "do", "delete", "exit"])
+
+function isWriteFlag(arg: string): boolean {
+  return (
+    AWK_WRITE_FLAGS.has(arg) ||
+    AWK_WRITE_LONG.some((p) => arg.startsWith(p)) ||
+    AWK_WRITE_SHORT.some((p) => arg.startsWith(p) && arg.length > p.length)
+  )
+}
 
 function isOpaqueFlag(arg: string): boolean {
   return (
@@ -58,10 +71,12 @@ function skipRegexLiteral(source: string, start: number): number {
 }
 
 /**
- * Scan one AWK program string for side effects (`system(`, `>>`, `|&`, shell pipe `|`,
- * or `>` redirection at paren depth 0 inside `print`/`printf`). Unclosed quotes/regexes fail closed.
+ * Classify one AWK program string into `"read"`, `"write"`, or `"uncertain"`:
+ * - `"write"` for `system(`, `>>`, `|&`, shell pipe `|`, or `>` redirection at paren depth 0 inside `print`/`printf`.
+ * - `"uncertain"` for unclosed quotes or regexes.
+ * - `"read"` otherwise.
  */
-export function awkProgramWrites(source: string): boolean {
+export function classifyAwkProgram(source: string): ShellCommandClass {
   let i = 0
   let parenDepth = 0
   let inPrint = false
@@ -85,14 +100,14 @@ export function awkProgramWrites(source: string): boolean {
     }
     if (ch === '"') {
       const next = skipDoubleQuoted(source, i)
-      if (next < 0) return true
+      if (next < 0) return "uncertain"
       i = next
       prevTokenWasValue = true
       continue
     }
     if (ch === "/" && !prevTokenWasValue) {
       const next = skipRegexLiteral(source, i)
-      if (next < 0) return true
+      if (next < 0) return "uncertain"
       i = next
       prevTokenWasValue = true
       continue
@@ -110,25 +125,25 @@ export function awkProgramWrites(source: string): boolean {
       continue
     }
     if (ch === ">") {
-      if (source[i + 1] === ">") return true
+      if (source[i + 1] === ">") return "write"
       if (source[i + 1] === "=") {
         i += 2
         prevTokenWasValue = false
         continue
       }
-      if (inPrint && parenDepth === 0) return true
+      if (inPrint && parenDepth === 0) return "write"
       prevTokenWasValue = false
       i++
       continue
     }
     if (ch === "|") {
-      if (source[i + 1] === "&") return true
+      if (source[i + 1] === "&") return "write"
       if (source[i + 1] === "|") {
         i += 2
         prevTokenWasValue = false
         continue
       }
-      return true
+      return "write"
     }
     if (/[A-Za-z_]/.test(ch)) {
       const start = i
@@ -137,7 +152,7 @@ export function awkProgramWrites(source: string): boolean {
       if (ident === "system") {
         let j = i
         while (j < source.length && (source[j] === " " || source[j] === "\t")) j++
-        if (source[j] === "(") return true
+        if (source[j] === "(") return "write"
       }
       if ((ident === "print" || ident === "printf") && parenDepth === 0) {
         inPrint = true
@@ -161,15 +176,24 @@ export function awkProgramWrites(source: string): boolean {
     i++
   }
 
-  return false
+  return "read"
 }
 
-/** Whether an `awk` invocation may write files or run shell commands. */
-export function awkWrites(args: string[]): boolean {
-  if (args.some((arg) => AWK_HELP_FLAGS.has(arg))) return false
+/**
+ * Scan one AWK program string for side effects (`system(`, `>>`, `|&`, shell pipe `|`,
+ * or `>` redirection at paren depth 0 inside `print`/`printf`). Unclosed quotes/regexes fail closed.
+ */
+export function awkProgramWrites(source: string): boolean {
+  return classifyAwkProgram(source) !== "read"
+}
+
+/** Classify an `awk` invocation into `"read"`, `"write"`, or `"uncertain"`. */
+export function classifyAwk(args: string[]): ShellCommandClass {
+  if (args.some((arg) => AWK_HELP_FLAGS.has(arg))) return "read"
   const sources: string[] = []
   let hasExplicitSource = false
   let endOfFlags = false
+  let result: ShellCommandClass = "read"
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
@@ -178,10 +202,17 @@ export function awkWrites(args: string[]): boolean {
       continue
     }
     if (!endOfFlags && arg.startsWith("-") && arg !== "-") {
-      if (isOpaqueFlag(arg)) return true
+      if (arg === "-i" && args[i + 1] === "inplace") return "write"
+      if (arg === "-iinplace" || arg === "--include=inplace") return "write"
+      if (isWriteFlag(arg)) return "write"
+      if (isOpaqueFlag(arg)) {
+        result = combineShellCommandClass(result, "uncertain")
+        if (AWK_OPAQUE_FLAGS.has(arg)) i++
+        continue
+      }
       if (AWK_SOURCE_FLAGS.has(arg)) {
         const next = args[i + 1]
-        if (next === undefined) return true
+        if (next === undefined) return combineShellCommandClass(result, "uncertain")
         sources.push(next)
         hasExplicitSource = true
         i++
@@ -199,5 +230,14 @@ export function awkWrites(args: string[]): boolean {
     if (!hasExplicitSource && sources.length === 0) sources.push(arg)
   }
 
-  return sources.some(awkProgramWrites)
+  for (const source of sources) {
+    result = combineShellCommandClass(result, classifyAwkProgram(source))
+    if (result === "write") return "write"
+  }
+  return result
+}
+
+/** Whether an `awk` invocation may write files or run shell commands. */
+export function awkWrites(args: string[]): boolean {
+  return classifyAwk(args) !== "read"
 }

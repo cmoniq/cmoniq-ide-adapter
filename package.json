@@ -1,6 +1,6 @@
 {
   "name": "@cmoniq/cmoniq-ide-adapter",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Unified hook events, actions, and settings adapter for agentic IDEs",
   "keywords": [
     "cmoniq",
@@ -51,8 +51,9 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "@cmoniq/cmoniq-config": "^0.10.0",
-    "@cmoniq/cmoniq-logging": "^0.8.0"
+    "@cmoniq/cmoniq-config": "^0.11.0",
+    "@cmoniq/cmoniq-logging": "^0.8.0",
+    "@cmoniq/cmoniq-map": "^0.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

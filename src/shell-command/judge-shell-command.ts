@@ -1,32 +1,40 @@
 /**
- * The judgement of a shell command: does it change something?
+ * The judgement of a shell command: `"read"`, `"write"`, or `"uncertain"`.
  *
- * The command is judged by what it does: the reads of the Cmoniq tools, the help of a command, a
- * loop of reads, a wrapped read. Everything the check cannot see into - the interpreters, the
- * tools that reach out, the commands it does not know - counts as a write.
+ * The command is judged by what it does: strictly proven read-only commands and subcommands
+ * classify as `"read"`, known mutations and file redirections classify as `"write"`, and
+ * everything the check cannot see into — opaque interpreters, shells, remote executors,
+ * unparseable syntax, and unlisted binaries — classifies as `"uncertain"` (never silently
+ * assumed `"read"`). Boolean `shellCommandWrites` and `commandWrites` remain backward-compatible
+ * projections (`!== "read"`).
  */
 
-import { awkWrites } from "./awk-programs.js"
+import { classifyAwk } from "./awk-programs.js"
+import { classifyGit, classifyGitEnvironment, gitSubCommand } from "./git-commands.js"
 import {
   ASSIGNMENT,
   CASE_INSENSITIVE_READ_ONLY_COMMANDS,
-  COMMAND_WRITE_FORMS,
-  GIT_GLOBAL_FLAGS_WITH_VALUE,
-  GIT_WRITE_FORMS,
+  COMMAND_CLASSIFIERS,
   HELP_FLAGS,
   KNOWN_WRITE_COMMANDS,
+  OPAQUE_COMMANDS,
   RATTORNEY_READ_VERBS,
+  RATTORNEY_WRITE_GROUPS,
+  RATTORNEY_WRITE_VERBS,
   READ_ONLY_COMMANDS,
-  READ_ONLY_GIT,
   READ_ONLY_REQCOON,
+  REQCOON_WRITE_VERBS,
   WRAPPER_COMMANDS,
   WRAPPER_VALUE_FLAGS,
-  gitSettingNamesProgram,
 } from "./known-commands.js"
 import { innerCommands, readShellText, type ShellText } from "./read-shell-text.js"
+import { combineShellCommandClass, type ShellCommandClass } from "./shell-command-class.js"
 import { shellWordDetails, shellWords, splitShellCommands } from "./split-shell-parts.js"
 import { takeRedirections } from "./take-redirections.js"
-import { isWslProgram, wslCommandWrites } from "./wsl-commands.js"
+import { classifyWslCommand, isWslProgram } from "./wsl-commands.js"
+
+export { gitSubCommand }
+export type { ShellCommandClass }
 
 /** Says that commands the shell runs one after another never count for the caller. */
 type Exemption = (commands: readonly string[]) => boolean
@@ -35,65 +43,101 @@ type Exemption = (commands: readonly string[]) => boolean
 const DEEPEST_NESTING = 50
 
 /**
- * Whether a shell command changes something, or runs what nobody can see.
+ * Classify a shell command into `"read"`, `"write"`, or `"uncertain"`.
+ *
+ * - `"read"`: every command and substitution in the text is strictly proven read-only (or exempt).
+ * - `"write"`: at least one command, redirection, or substitution performs a known mutation.
+ * - `"uncertain"`: no known mutation was found, but at least one part is opaque, unparseable,
+ *   too deeply nested, or unrecognized.
  *
  * @param isExempt Gets the commands of the shell command, and those of each substitution, by themselves.
  */
-export function shellCommandWrites(command: string, isExempt: Exemption = () => false): boolean {
+export function classifyShellCommand(command: string, isExempt: Exemption = () => false): ShellCommandClass {
   const read = readShellText(command)
-  return read === undefined || writes(read, isExempt, 0)
+  if (read === undefined) return "uncertain"
+  return classifyShellText(read, isExempt, 0)
 }
 
-function writes(read: ShellText, isExempt: Exemption, depth: number): boolean {
-  if (depth >= DEEPEST_NESTING) return true
+/**
+ * Whether a shell command changes something, or runs what nobody can see.
+ *
+ * Backward-compatible boolean projection of {@link classifyShellCommand}: returns `false` only
+ * for proven `"read"` commands, and `true` for both `"write"` and `"uncertain"`.
+ */
+export function shellCommandWrites(command: string, isExempt: Exemption = () => false): boolean {
+  return classifyShellCommand(command, isExempt) !== "read"
+}
+
+function classifyShellText(read: ShellText, isExempt: Exemption, depth: number): ShellCommandClass {
+  if (depth >= DEEPEST_NESTING) return "uncertain"
+  let result: ShellCommandClass = "read"
+  for (const one of innerCommands(read)) {
+    result = combineShellCommandClass(result, classifyShellText(one, isExempt, depth + 1))
+    if (result === "write") return "write"
+  }
   const commands = splitShellCommands(read.text)
-  const inner = innerCommands(read).some((one) => writes(one, isExempt, depth + 1))
-  return inner || (!isExempt(commands) && commands.some((command) => commandWrites(command, depth, isExempt)))
+  if (!isExempt(commands)) {
+    for (const command of commands) {
+      result = combineShellCommandClass(result, classifyCommand(command, depth, isExempt))
+      if (result === "write") return "write"
+    }
+  }
+  return result
 }
 
-/** Whether one command writes, by its name, its arguments and its redirections. */
-export function commandWrites(command: string, depth = 0, isExempt: Exemption = () => false): boolean {
+/** Classify one parsed shell command by its name, its arguments, and its redirections. */
+export function classifyCommand(command: string, depth = 0, isExempt: Exemption = () => false): ShellCommandClass {
   const taken = takeRedirections(command)
-  // A redirection of a form nobody knows here may write a file.
-  if (!taken || taken.targets.some((target) => target !== "/dev/null")) return true
+  if (!taken) return "uncertain"
+  if (taken.targets.some((target) => target !== "/dev/null")) return "write"
   const wordDetails = shellWordDetails(taken.command)
   const words = wordDetails.map((word) => word.value)
-  // A setting of git in the environment of the command runs a program, as a setting on the
-  // command does.
-  if (gitEnvironmentRunsProgram(words, depth)) return true
+  const envClass = classifyGitEnvironment(words, depth, DEEPEST_NESTING, (program, nextDepth) =>
+    classifyCommand(program, nextDepth),
+  )
+  if (envClass === "write") return "write"
   const invocation = unwrapInvocation(words)
-  if (!invocation) return false
-  // `env -S` runs the command of its text; the text is read as a shell reads it.
+  if (!invocation) return envClass
   if (invocation.split !== undefined) {
-    return depth >= DEEPEST_NESTING || commandWrites(invocation.split, depth + 1, isExempt)
+    const innerClass: ShellCommandClass =
+      depth >= DEEPEST_NESTING ? "uncertain" : classifyCommand(invocation.split, depth + 1, isExempt)
+    return combineShellCommandClass(envClass, innerClass)
   }
   const { name, args, argOffset } = invocation
   if (isWslProgram(name)) {
     const argDetails = argOffset === undefined ? [] : wordDetails.slice(argOffset)
-    return wslCommandWrites(args, argDetails, depth, DEEPEST_NESTING, {
+    const wslClass = classifyWslCommand(args, argDetails, depth, DEEPEST_NESTING, {
       judgeScript: (script, nextDepth) => {
         const innerRead = readShellText(script)
-        return innerRead === undefined || writes(innerRead, isExempt, nextDepth)
+        return innerRead === undefined ? "uncertain" : classifyShellText(innerRead, isExempt, nextDepth)
       },
-      judgeDirect: (innerName, innerArgs, nextDepth) => judgeDirectInvocation(innerName, innerArgs, nextDepth),
+      judgeDirect: (innerName, innerArgs, nextDepth) => classifyDirectInvocation(innerName, innerArgs, nextDepth),
     })
+    return combineShellCommandClass(envClass, wslClass)
   }
-  return judgeDirectInvocation(name, args, depth)
+  return combineShellCommandClass(envClass, classifyDirectInvocation(name, args, depth))
 }
 
-function judgeDirectInvocation(name: string, args: string[], depth: number): boolean {
-  if (name === "command") return false
-  if (KNOWN_WRITE_COMMANDS.has(name)) return true
-  if (name === "git") return gitWrites(args, depth)
-  if (name === "rattorney") return rattorneyWrites(args)
-  if (name === "reqcoon") return reqcoonWrites(args)
-  if (name === "sed") return sedWrites(args)
-  if (name === "awk") return awkWrites(args)
-  const form = COMMAND_WRITE_FORMS[name]
-  if (form) return form(args)
-  if (READ_ONLY_COMMANDS.has(name) || CASE_INSENSITIVE_READ_ONLY_COMMANDS.has(name.toLowerCase())) return false
-  // A command the check does not know and that only asks for help changes nothing.
-  return !args.some((arg) => HELP_FLAGS.has(arg))
+/** Whether one command writes, by its name, its arguments and its redirections. */
+export function commandWrites(command: string, depth = 0, isExempt: Exemption = () => false): boolean {
+  return classifyCommand(command, depth, isExempt) !== "read"
+}
+
+function classifyDirectInvocation(name: string, args: string[], depth: number): ShellCommandClass {
+  if (name === "command") return "read"
+  if (KNOWN_WRITE_COMMANDS.has(name)) return "write"
+  if (OPAQUE_COMMANDS.has(name)) return "uncertain"
+  if (name === "git") {
+    return classifyGit(args, depth, DEEPEST_NESTING, (program, nextDepth) => classifyCommand(program, nextDepth))
+  }
+  if (name === "rattorney") return classifyRattorney(args)
+  if (name === "reqcoon") return classifyReqcoon(args)
+  if (name === "sed") return classifySed(args)
+  if (name === "awk") return classifyAwk(args)
+  const classifier = COMMAND_CLASSIFIERS[name]
+  if (classifier) return classifier(args)
+  if (READ_ONLY_COMMANDS.has(name) || CASE_INSENSITIVE_READ_ONLY_COMMANDS.has(name.toLowerCase())) return "read"
+  return args.some((arg) => HELP_FLAGS.has(arg)) ? "read" : "uncertain"
 }
 
 /** A command with the arguments that follow it. */
@@ -108,7 +152,6 @@ export interface Invocation {
   split?: string
 }
 
-/** The name of a program, without the path that leads to it. */
 function programName(word: string): string {
   return word.slice(word.lastIndexOf("/") + 1)
 }
@@ -117,7 +160,7 @@ function programName(word: string): string {
  * The command a line runs, with the wrappers taken off.
  *
  * The wrappers (`timeout`, `time`, `nice`, `env`) run the command that follows them, so the
- * command they wrap decides whether the line writes. `command -v` asks where a command is and
+ * command they wrap decides how the line classifies. `command -v` asks where a command is and
  * changes nothing.
  */
 export function unwrapInvocation(words: string[]): Invocation | undefined {
@@ -128,7 +171,6 @@ export function unwrapInvocation(words: string[]): Invocation | undefined {
     const args = words.slice(i + 1)
     if (!WRAPPER_COMMANDS.has(name)) return { name, args, argOffset: i + 1 }
     if (name === "command" && args.some((a) => a === "-v" || a === "-V")) return { name, args, argOffset: i + 1 }
-    // `env -S` holds the command in its text: `env -S "rm x"` runs `rm` with the argument `x`.
     if (name === "env") {
       const split = envSplitText(args)
       if (split !== undefined) {
@@ -142,7 +184,6 @@ export function unwrapInvocation(words: string[]): Invocation | undefined {
     while (j < args.length && args[j].startsWith("-")) {
       j += valueFlags.has(args[j]) ? 2 : 1
     }
-    // The duration of a timeout stands between the wrapper and the command it runs.
     if (name === "timeout" && j < args.length && /^\d+(\.\d+)?[smh]?$/.test(args[j])) j++
     while (j < args.length && ASSIGNMENT.test(args[j])) j++
     i += 1 + j
@@ -150,11 +191,6 @@ export function unwrapInvocation(words: string[]): Invocation | undefined {
   return undefined
 }
 
-/**
- * The text of `env -S`, when the command runs the program of that text.
- *
- * The option stands before the command of `env`; a word that is not an option ends the search.
- */
 function envSplitText(args: readonly string[]): string | undefined {
   const values = WRAPPER_VALUE_FLAGS.env ?? new Set<string>()
   for (let i = 0; i < args.length; i += 1) {
@@ -167,179 +203,66 @@ function envSplitText(args: readonly string[]): string | undefined {
   return undefined
 }
 
-/** The sub-command of git, with the flags that stand before it left out. */
-export function gitSubCommand(args: string[]): { sub?: string; rest: string[] } {
-  let i = 0
-  while (i < args.length) {
-    const arg = args[i]
-    if (GIT_GLOBAL_FLAGS_WITH_VALUE.has(arg)) {
-      i += 2
-      continue
-    }
-    if (arg === "--no-pager" || (arg.startsWith("--") && arg.includes("="))) {
-      i += 1
-      continue
-    }
-    break
-  }
-  return { sub: args[i], rest: args.slice(i + 1) }
-}
-
-/**
- * Whether a git command writes.
- *
- * The flags that stand before the sub-command (`-C`, `-c`, `--no-pager`) are read past: the
- * sub-command decides. `git worktree list` reads, the other forms of `worktree` write.
- *
- * A setting that names a program decides by itself: git runs the program, and the check cannot
- * see into it.
- */
-function gitWrites(args: string[], depth = 0): boolean {
-  if (gitSettingRunsProgram(args, depth)) return true
-  const { sub, rest } = gitSubCommand(args)
-  if (sub === undefined) return true
-  if (HELP_FLAGS.has(sub)) return false
-  if (READ_ONLY_GIT.has(sub)) return false
-  if (sub === "worktree") return rest[0] !== "list"
-  const form = GIT_WRITE_FORMS[sub]
-  if (form) return form(rest)
-  return true
-}
-
-/**
- * Whether a setting of git names a program that writes.
- *
- * The program of the setting is read as a shell reads a command: a program the check knows to
- * read reads, every other program writes, because nobody can see what it does. A setting whose
- * value stands in an environment variable names a program nobody can see.
- */
-function gitSettingRunsProgram(args: readonly string[], depth: number): boolean {
-  for (const setting of gitSettings(args)) {
-    if (!gitSettingNamesProgram(setting.key)) continue
-    if (setting.value === undefined) return true
-    if (depth >= DEEPEST_NESTING) return true
-    if (commandWrites(setting.value, depth + 1)) return true
-  }
-  return false
-}
-
-/** A setting of git: its key, and its value when the command holds it. */
-interface GitSetting {
-  /** The name of the setting, without its value. */
-  key: string
-  /** The value of the setting; undefined when it stands in an environment variable. */
-  value?: string
-}
-
-/** The settings of git that the command carries, in the order of their words. */
-function gitSettings(args: readonly string[]): GitSetting[] {
-  const settings: GitSetting[] = []
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]
-    if (arg === "-c" || arg === "--config-env") {
-      const setting = args[i + 1]
-      if (setting !== undefined) settings.push(readGitSetting(setting, arg === "--config-env"))
-      i += 1
-      continue
-    }
-    if (arg.startsWith("--config-env=")) {
-      settings.push(readGitSetting(arg.slice("--config-env=".length), true))
-      continue
-    }
-    // The value of a flag that stands before the sub-command belongs to that flag.
-    if (GIT_GLOBAL_FLAGS_WITH_VALUE.has(arg)) {
-      i += 1
-      continue
-    }
-    // The sub-command starts at the first word that is not a flag.
-    if (!arg.startsWith("-")) break
-  }
-  return settings
-}
-
-/** Read one setting of git; the value of `--config-env` stands in an environment variable. */
-function readGitSetting(setting: string, fromEnvironment: boolean): GitSetting {
-  const at = setting.indexOf("=")
-  if (at < 0) return { key: setting }
-  const key = setting.slice(0, at)
-  return fromEnvironment ? { key } : { key, value: setting.slice(at + 1) }
-}
-
-/**
- * Whether the environment of the command sets a setting of git that names a program.
- *
- * `GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=myhook git status` sets the setting the
- * same way `-c` does, so the program of the setting is read as the program of a setting is read.
- */
-function gitEnvironmentRunsProgram(words: readonly string[], depth: number): boolean {
-  const keys = new Map<string, string>()
-  const values = new Map<string, string>()
-  for (const word of words) {
-    const at = word.indexOf("=")
-    if (at < 0) break
-    const name = word.slice(0, at)
-    const value = word.slice(at + 1)
-    const key = /^GIT_CONFIG_KEY_(\d+)$/.exec(name)
-    if (key) {
-      keys.set(key[1], value)
-      continue
-    }
-    const setting = /^GIT_CONFIG_VALUE_(\d+)$/.exec(name)
-    if (setting) {
-      values.set(setting[1], value)
-      continue
-    }
-    // The assignments of the environment stand before the command; another word ends them.
-    if (!ASSIGNMENT.test(word)) break
-  }
-  for (const [number, key] of keys) {
-    if (!gitSettingNamesProgram(key)) continue
-    const value = values.get(number)
-    if (value === undefined) return true
-    if (depth >= DEEPEST_NESTING) return true
-    if (commandWrites(value, depth + 1)) return true
-  }
-  return false
-}
-
-/**
- * Whether a rattorney command writes: only the verbs that read are reads.
- *
- * A group the check does not know writes, because a new verb of the CLI may change the store.
- */
-function rattorneyWrites(args: string[]): boolean {
-  if (args.length === 0) return false
-  if (args.some((arg) => HELP_FLAGS.has(arg))) return false
+function classifyRattorney(args: string[]): ShellCommandClass {
+  if (args.length === 0 || args.some((arg) => HELP_FLAGS.has(arg))) return "read"
   const group = args[0]
+  if (RATTORNEY_WRITE_GROUPS.has(group)) return "write"
   const readVerbs = RATTORNEY_READ_VERBS[group]
-  if (!readVerbs) return true
+  const writeVerbs = RATTORNEY_WRITE_VERBS[group]
   const verb = args[1]
-  if (verb === undefined) return false
-  return !readVerbs.has(verb)
+  if (verb === undefined) return readVerbs ? "read" : "uncertain"
+  if (readVerbs?.has(verb)) return "read"
+  return writeVerbs?.has(verb) ? "write" : "uncertain"
 }
 
-/** Whether a reqcoon command writes: only the verbs that read are reads. */
-function reqcoonWrites(args: string[]): boolean {
+function classifyReqcoon(args: string[]): ShellCommandClass {
   const verb = args[0]
-  if (verb === undefined) return !args.some((a) => HELP_FLAGS.has(a))
-  if (HELP_FLAGS.has(verb)) return false
-  return !READ_ONLY_REQCOON.has(verb)
+  if (verb === undefined) return args.some((a) => HELP_FLAGS.has(a)) ? "read" : "uncertain"
+  if (HELP_FLAGS.has(verb) || READ_ONLY_REQCOON.has(verb)) return "read"
+  return REQCOON_WRITE_VERBS.has(verb) ? "write" : "uncertain"
 }
 
 /**
- * Whether a sed command writes.
- *
- * `sed -i` edits the file it reads; `-f` / `--file` runs a script the check cannot inspect.
+ * Classify a `sed` invocation:
+ * - `-i`, `--in-place`, or combined short flags containing `i` (e.g. `-ni`, `-Ei`) -> `"write"`.
+ * - `-f` / `--file` (external script the check cannot inspect) -> `"uncertain"`.
+ * - Otherwise -> `"read"`.
  */
+export function classifySed(args: string[]): ShellCommandClass {
+  let result: ShellCommandClass = "read"
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i]
+    if (a === "--") break
+    if (a === "--in-place" || a.startsWith("--in-place=")) return "write"
+    if (a === "--file" || a.startsWith("--file=")) {
+      result = combineShellCommandClass(result, "uncertain")
+      if (a === "--file") i += 1
+      continue
+    }
+    if (a === "--expression") {
+      i += 1
+      continue
+    }
+    if (!a.startsWith("-") || a.startsWith("--") || a === "-") continue
+    const chars = a.slice(1)
+    for (let c = 0; c < chars.length; c += 1) {
+      const ch = chars[c]
+      if (ch === "i") return "write"
+      if (ch === "f") {
+        result = combineShellCommandClass(result, "uncertain")
+        if (c === chars.length - 1) i += 1
+        break
+      }
+      if (ch === "e") {
+        if (c === chars.length - 1) i += 1
+        break
+      }
+    }
+  }
+  return result
+}
+
+/** Whether a sed command writes or runs an uninspectable script file. */
 export function sedWrites(args: string[]): boolean {
-  return args.some(
-    (a) =>
-      a === "-i" ||
-      a.startsWith("-i.") ||
-      a.startsWith("--in-place") ||
-      a === "-f" ||
-      (a.startsWith("-f") && a.length > 2) ||
-      a === "--file" ||
-      a.startsWith("--file="),
-  )
+  return classifySed(args) !== "read"
 }

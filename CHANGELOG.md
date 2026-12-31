@@ -2,6 +2,16 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.18.0 - 2026-12-31
+
+### added
+
+- add 3-class read/write/uncertain shell command classification (SRQ-RAT-075)
+
+### fixed
+
+- use Map for devops read-verb tables to satisfy leak scan (SRQ-RAT-075)
+
 ## 0.17.0 - 2026-12-30
 
 ### Breaking

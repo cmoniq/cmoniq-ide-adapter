@@ -11,6 +11,8 @@
 import { readFileSync, realpathSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { readConnectionData, readMapExtension } from "@cmoniq/cmoniq-config"
+import { formatDoctorConnectionLines, inspectDoctorConnections } from "@cmoniq/cmoniq-map"
 import {
   approvedEntries,
   newProposals,
@@ -283,9 +285,14 @@ function doctorCommand(argv: readonly string[], env: NodeJS.ProcessEnv): number 
   const toolSearchWarning = checkClaudeToolSearchEnv(env)
   const warnings = toolSearchWarning ? [toolSearchWarning] : []
   const ok = inspection.slots.every((slot) => slot.installed && slot.pending.length === 0)
+  const connections = inspectDoctorConnections(
+    "ide-adapter",
+    () => readConnectionData(env),
+    () => readMapExtension(env),
+  )
 
   if (json) {
-    process.stdout.write(`${JSON.stringify({ command: "doctor", ok, slots: inspection.slots, warnings }, null, 2)}\n`)
+    process.stdout.write(`${JSON.stringify({ command: "doctor", ok, slots: inspection.slots, warnings, connections }, null, 2)}\n`)
     return ok ? 0 : 1
   }
   if (inspection.slots.length === 0) {
@@ -299,6 +306,9 @@ function doctorCommand(argv: readonly string[], env: NodeJS.ProcessEnv): number 
   }
   for (const warning of warnings) {
     process.stdout.write(`  [warn] ${warning.code}: ${warning.message}\n    Fix: ${warning.remediation}\n`)
+  }
+  for (const line of formatDoctorConnectionLines(connections)) {
+    process.stdout.write(`  [map] ${line}\n`)
   }
   return ok ? 0 : 1
 }

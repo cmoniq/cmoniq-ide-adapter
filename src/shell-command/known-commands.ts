@@ -1,20 +1,47 @@
 /**
- * The tables that tell a command that reads from a command that writes.
+ * The tables that classify shell commands into `"read"`, `"write"`, and `"uncertain"`.
  *
- * The lists name the Cmoniq tools, git and the commands that write whatever they are asked to
- * write. Everything the tables do not name stays a write: the check fails closed on what it
- * cannot see into.
+ * Strictly proven read-only commands and subcommands classify as `"read"`. Known mutating
+ * commands and subcommands classify as `"write"`. Opaque interpreters, shells, remote executors,
+ * and unlisted commands classify as `"uncertain"` (never silently assumed `"read"`).
  */
 
+import { CMONIQ_CLI_CLASSIFIERS } from "./cmoniq-cli-classifiers.js"
+import { DEVOPS_CLI_CLASSIFIERS } from "./devops-cli-classifiers.js"
+import { HELP_FLAGS, type CommandClassifier, type ShellCommandClass } from "./shell-command-class.js"
+import { SYSTEM_CLI_CLASSIFIERS } from "./system-cli-classifiers.js"
+import { TOOLCHAIN_CLI_CLASSIFIERS } from "./toolchain-cli-classifiers.js"
+
+export { HELP_FLAGS, type CommandClassifier }
+
+/** Per-command 3-class classifiers for structured CLIs with both read-only and mutating forms. */
+export const COMMAND_CLASSIFIERS: Readonly<Record<string, CommandClassifier>> = {
+  ...CMONIQ_CLI_CLASSIFIERS,
+  ...DEVOPS_CLI_CLASSIFIERS,
+  ...SYSTEM_CLI_CLASSIFIERS,
+  ...TOOLCHAIN_CLI_CLASSIFIERS,
+}
+
 export const READ_ONLY_COMMANDS = new Set([
-  "cd", "ls", "cat", "head", "tail", "grep", "rg", "egrep", "fgrep", "fd", "wc", "stat",
-  "file", "du", "df", "tree", "pwd", "which", "whereis", "echo", "printf", "date", "whoami", "id",
-  "basename", "dirname", "realpath", "readlink", "jq", "uniq", "cut", "tr", "diff",
-  "cmp", "md5sum", "sha1sum", "sha256sum", "sha512sum", "cksum", "base64", "ps", "uptime",
-  "uname", "hostname", "ip", "ss", "ping", "dig", "host", "nslookup", "getent", "true", "false",
-  // The shell itself: a test, a no-op and the way out of a loop change nothing, `read` only a variable.
-  "[[", ":", "break", "continue", "read",
-  "paste", "test", "[", "seq", "comm", "nl", "tac", "rev", "printenv", "free", "nproc",
+  // Core filesystem, text, and path inspection
+  "cd", "ls", "dir", "vdir", "cat", "head", "tail", "grep", "rg", "egrep", "fgrep", "fd", "ag", "ack",
+  "bat", "batcat", "wc", "stat", "file", "du", "df", "tree", "pwd", "which", "whereis", "echo", "printf",
+  "whoami", "id", "basename", "dirname", "realpath", "readlink", "pathchk", "jq", "uniq", "cut", "tr",
+  "diff", "diffstat", "colordiff", "cmp", "paste", "seq", "comm", "nl", "tac", "rev", "fold", "fmt",
+  "column", "expand", "unexpand", "join", "printenv", "type",
+  // Checksums, encoding, and binary/compressed text inspection
+  "md5sum", "sha1sum", "sha256sum", "sha512sum", "shasum", "b2sum", "sum", "cksum", "base64",
+  "readelf", "nm", "strings", "size", "hexdump", "od",
+  "zcat", "bzcat", "xzcat", "lzcat", "zgrep", "bzgrep", "xzgrep", "zipinfo",
+  // Process, hardware, mount, user, and network read-only probes
+  "ps", "pstree", "pgrep", "pidof", "lsof", "uptime", "free", "nproc", "vmstat",
+  "uname", "arch", "hostname", "tty", "locale", "cal",
+  "lsblk", "lscpu", "lsusb", "lspci", "lsmod", "lsattr", "getfacl", "findmnt", "mountpoint",
+  "w", "who", "users", "last", "groups", "logname",
+  "ss", "ping", "dig", "host", "nslookup", "getent", "whois", "traceroute", "tracepath",
+  "dpkg-query", "apt-cache",
+  // Shell grammar & pure builtins: a test, a no-op and the way out of a loop change nothing, `read` only a variable.
+  "true", "false", "[[", "[", "test", ":", "break", "continue", "read",
 ])
 
 /** PowerShell cmdlets that only change shell directory state (matched case-insensitively). */
@@ -22,30 +49,52 @@ export const CASE_INSENSITIVE_READ_ONLY_COMMANDS = new Set(["set-location"])
 
 export const READ_ONLY_REQCOON = new Set(["search", "show", "ontology", "list", "report", "help", "version"])
 
+export const REQCOON_WRITE_VERBS = new Set([
+  "sync", "attest", "review", "init", "add", "update", "remove", "set", "migrate", "fix",
+])
+
 export const READ_ONLY_GIT = new Set([
   "status", "log", "show", "ls-files", "ls-tree", "ls-remote", "blame", "rev-parse", "describe",
   "shortlog", "cat-file", "grep", "whatchanged", "merge-base", "rev-list", "for-each-ref",
   "show-ref", "diff-tree", "diff-files", "diff-index", "name-rev", "check-ignore", "check-attr",
-  "var", "count-objects", "cherry", "range-diff",
+  "check-ref-format", "var", "count-objects", "cherry", "range-diff", "fsck",
+  "verify-commit", "verify-tag", "verify-pack", "version", "help",
 ])
 
-/** The flags that ask a command to talk instead of to act. */
-export const HELP_FLAGS = new Set(["--help", "-h", "--version"])
+/** Git subcommands that are known to mutate working tree, index, refs, or repository state. */
+export const GIT_WRITE_SUBCOMMANDS = new Set([
+  "add", "am", "bisect", "checkout", "cherry-pick", "clean", "clone", "commit", "commit-tree",
+  "fetch", "gc", "init", "merge", "mv", "notes", "prune", "pull", "push", "rebase", "repack",
+  "replace", "reset", "restore", "revert", "rm", "submodule", "switch", "update-index",
+  "update-ref", "write-tree",
+])
 
 /**
- * The commands that write whatever they are asked to write.
+ * Commands that are known to mutate files, processes, or system state unconditionally.
  *
- * They stay writes even when they carry a help flag: the flag tells a command that it is
- * asked to act, not that it may act. The interpreters are among them, because the code they
- * run is not visible to the check.
+ * They stay `"write"` even when they carry a help flag: the flag tells a command that it is
+ * asked to act, not that it may act.
  */
 export const KNOWN_WRITE_COMMANDS = new Set([
-  "rm", "rmdir", "cp", "mv", "install", "mkdir", "touch", "tee", "chmod", "chown",
-  "dd", "truncate", "shred", "ln", "npm", "pnpm", "yarn", "pip", "pip3", "uv",
-  "apt", "apt-get", "brew", "docker", "podman", "service", "ssh", "scp",
-  "rsync", "sftp", "curl", "wget", "python", "python3", "node", "nodejs", "bun", "deno",
-  "kill", "pkill", "killall", "tar", "unzip", "zip", "gzip", "gunzip", "make", "cmake",
-  "pytest", "cargo", "go", "mvn", "gradle",
+  "rm", "rmdir", "unlink", "cp", "mv", "install", "mkdir", "touch", "tee", "chmod", "chown", "chgrp",
+  "dd", "truncate", "shred", "ln", "mktemp", "patch", "chattr", "setfacl",
+  "service", "scp", "rsync", "sftp", "wget",
+  "kill", "pkill", "killall",
+  "zip", "gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz", "zstd", "unzstd",
+])
+
+/**
+ * Opaque interpreters, shells, remote executors, and task runners whose side effects cannot be
+ * proven statically. Always classified as `"uncertain"` (and treated as writes by boolean callers),
+ * even when carrying a help/version flag like `python3 script.py --help` or `node --version`.
+ */
+export const OPAQUE_COMMANDS = new Set([
+  "python", "python3", "node", "nodejs", "bun", "deno", "ruby", "perl", "php", "lua", "Rscript",
+  "julia", "tclsh", "expect",
+  "bash", "sh", "zsh", "dash", "fish", "ksh", "csh", "tcsh",
+  "pwsh", "powershell", "powershell.exe", "cmd", "cmd.exe",
+  "eval", "exec", "source", ".", "xargs", "ssh", "sudo", "su", "doas", "runuser",
+  "make", "cmake", "pytest", "mvn", "gradle", "just", "ant", "ninja", "bazel",
 ])
 
 /** The commands that run the command that follows them instead of doing a thing of their own. */
@@ -73,6 +122,22 @@ export const RATTORNEY_READ_VERBS: Record<string, Set<string>> = {
   store: new Set(["health"]),
 }
 
+/** Known mutating groups and verbs of the rattorney CLI. */
+export const RATTORNEY_WRITE_GROUPS = new Set(["land", "hook", "primary"])
+export const RATTORNEY_WRITE_VERBS: Record<string, Set<string>> = {
+  task: new Set([
+    "create", "claim", "renew", "release", "update", "snooze", "focus-step", "plan", "verify",
+    "rename-check", "note", "close", "maintenance", "supersede-attempt", "delivery",
+    "confirm-delivery", "record-merge",
+  ]),
+  request: new Set(["reading", "question", "clarify", "validate", "close"]),
+  incident: new Set(["open", "report", "update", "close"]),
+  memory: new Set(["add", "update", "delete", "remove"]),
+  commit: new Set(["approve", "revoke"]),
+  config: new Set(["set", "unset", "init"]),
+  worktree: new Set(["create", "remove", "prune", "clean"]),
+}
+
 /** The flags of git that stand before its sub-command. */
 export const GIT_GLOBAL_FLAGS_WITH_VALUE = new Set([
   "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env",
@@ -84,7 +149,7 @@ export const GIT_GLOBAL_FLAGS_WITH_VALUE = new Set([
  * git runs the program such a setting names: the hook of the file-system monitor, the editor
  * of a commit message, the pager of the output, the filter of a file, the helper of a
  * credential. The check cannot see into such a program, so a command that carries the setting
- * writes - unless the program is one the check knows to read.
+ * cannot be a read - unless the program is one the check knows to read.
  */
 const GIT_PROGRAM_SETTINGS = new Set([
   "core.fsmonitor", "core.editor", "core.pager", "core.askpass", "core.gitProxy", "core.sshCommand",
@@ -112,280 +177,47 @@ export function gitSettingNamesProgram(setting: string): boolean {
 /** An assignment at the head of a command, such as `LANG=C`. */
 export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 
-export const GIT_WRITE_FORMS: Record<string, (args: string[]) => boolean> = {
-  stash: (args) => !["list", "show"].includes(args[0] ?? ""),
+export const GIT_CLASS_FORMS: Readonly<Record<string, (args: string[]) => ShellCommandClass>> = {
+  stash: (args) => (["list", "show"].includes(args[0] ?? "") ? "read" : "write"),
   tag: (args) =>
-    !args.some((arg) => arg === "-l" || arg === "--list") &&
-    args.some((arg) => !arg.startsWith("-")),
+    !args.some((arg) => arg === "-l" || arg === "--list") && args.some((arg) => !arg.startsWith("-"))
+      ? "write"
+      : "read",
   branch: (args) => {
     // Listing filters consume a revision. A bare revision without a filter creates a branch.
-    if (args.some((arg) => /^-(?:[dDmMcCf]|[ar]+[dDmMcCf])|^--(?:delete|move|copy|force|edit-description|set-upstream|unset-upstream)/.test(arg))) return true
-    if (args.some((arg) => ["-l", "--list", "-a", "--all", "-r", "--remotes"].includes(arg))) return false
-    return args.some((arg, index) => !arg.startsWith("-") &&
-      !["--merged", "--no-merged", "--contains", "--no-contains", "--points-at"].includes(args[index - 1] ?? ""))
+    if (
+      args.some((arg) =>
+        /^-(?:[dDmMcCf]|[ar]+[dDmMcCf])|^--(?:delete|move|copy|force|edit-description|set-upstream|unset-upstream)/.test(
+          arg,
+        ),
+      )
+    ) {
+      return "write"
+    }
+    if (args.some((arg) => ["-l", "--list", "-a", "--all", "-r", "--remotes"].includes(arg))) return "read"
+    return args.some(
+      (arg, index) =>
+        !arg.startsWith("-") &&
+        !["--merged", "--no-merged", "--contains", "--no-contains", "--points-at"].includes(args[index - 1] ?? ""),
+    )
+      ? "write"
+      : "read"
   },
   remote: (args) =>
     ["add", "append", "rename", "remove", "rm", "set-head", "set-branches", "set-url", "prune", "update"].includes(
       args[0] ?? "",
-    ),
+    )
+      ? "write"
+      : "read",
   config: (args) =>
-    !args.some((arg) => ["--get", "--get-all", "--get-regexp", "--list", "-l"].includes(arg)),
-  reflog: (args) => args.some((arg) => ["expire", "delete"].includes(arg)),
-  diff: (args) => args.some((arg) => arg === "--output" || arg.startsWith("--output=")),
+    args.some((arg) => ["--get", "--get-all", "--get-regexp", "--list", "-l"].includes(arg)) ? "read" : "write",
+  reflog: (args) => (args.some((arg) => ["expire", "delete"].includes(arg)) ? "write" : "read"),
+  diff: (args) => (args.some((arg) => arg === "--output" || arg.startsWith("--output=")) ? "write" : "read"),
   // `git apply` with `--stat`, `--numstat`, `--summary`, or `--check` only inspects unless `--apply` is also given.
   apply: (args) => {
     const hasReadOnlyFlag = args.some((arg) => ["--stat", "--numstat", "--summary", "--check"].includes(arg))
     const forcesApply = args.some((arg) => arg === "--apply")
-    return !hasReadOnlyFlag || forcesApply
+    return !hasReadOnlyFlag || forcesApply ? "write" : "read"
   },
-}
-
-/** The flags of journalctl that change the journal; every other flag only reads it. */
-const JOURNALCTL_WRITE_FLAGS = new Set([
-  "--vacuum-size", "--vacuum-time", "--vacuum-files", "--rotate", "--flush", "--sync",
-  "--relinquish-var", "--smart-relinquish-var", "--setup-keys", "--update-catalog",
-])
-
-/** The subcommands of systemctl that only inspect units; every other subcommand acts on them. */
-const SYSTEMCTL_READ_SUBCOMMANDS = new Set([
-  "status", "show", "cat", "help", "list-units", "list-unit-files", "list-timers", "list-sockets",
-  "list-dependencies", "list-jobs", "list-machines", "is-active", "is-enabled", "is-failed",
-  "is-system-running", "show-environment", "get-default",
-])
-
-/** The flags of systemctl that carry a value as the next word. */
-const SYSTEMCTL_VALUE_FLAGS = new Set([
-  "-n", "--lines", "-p", "--property", "-t", "--type", "--state", "-o", "--output", "-H", "--host",
-  "-M", "--machine",
-])
-
-/** The subcommand of a systemctl call: the first word that is neither a flag nor its value. */
-function systemctlSubcommand(args: string[]): string | undefined {
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]
-    if (SYSTEMCTL_VALUE_FLAGS.has(arg)) {
-      i += 1
-      continue
-    }
-    if (!arg.startsWith("-")) return arg
-  }
-  return undefined
-}
-
-const MUTATING_FIND_FLAGS = new Set([
-  "-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint", "-fprint0", "-fprintf",
-])
-
-/** Read-only `ssh-keygen` mode flags: fingerprint (`-l`), print public key (`-y`), search known_hosts (`-F`). */
-const SSH_KEYGEN_READ_MODES = new Set(["l", "y", "F"])
-/** All short flags permitted alongside a read-only `ssh-keygen` mode (`f`, `E`, `v`, `B`, `m`). */
-const SSH_KEYGEN_READ_FLAGS = new Set(["l", "y", "F", "f", "E", "v", "B", "m"])
-/** Short flags of `ssh-keygen` that consume the next argument when standing at the end of a flag cluster. */
-const SSH_KEYGEN_VALUE_FLAGS = new Set(["f", "E", "F", "m"])
-
-/** Whether an `ssh-keygen` invocation writes keys or known_hosts instead of only inspecting them. */
-function sshKeygenWrites(args: string[]): boolean {
-  let hasReadMode = false
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]
-    if (arg === "--") break
-    if (!arg.startsWith("-") || arg === "-") continue
-    if (arg.startsWith("--")) return true
-    const chars = arg.slice(1)
-    if (chars.length === 0) return true
-    for (let c = 0; c < chars.length; c += 1) {
-      const flag = chars[c]
-      if (!SSH_KEYGEN_READ_FLAGS.has(flag)) return true
-      if (SSH_KEYGEN_READ_MODES.has(flag)) hasReadMode = true
-      if (SSH_KEYGEN_VALUE_FLAGS.has(flag)) {
-        if (c === chars.length - 1) i += 1
-        break
-      }
-    }
-  }
-  return !hasReadMode
-}
-
-/** Inspection subcommands of `openssl` that only read unless given an output/signing flag. */
-const OPENSSL_READ_SUBCOMMANDS = new Set([
-  "x509", "dgst", "md5", "sha1", "sha256", "sha512", "verify", "version", "list", "ciphers",
-  "asn1parse", "s_client",
-])
-
-const OPENSSL_WRITE_FLAGS = new Set([
-  "-out", "-keyout", "-sign", "-signkey", "-CA", "-CAkey", "-CAcreateserial", "-CAserial",
-])
-
-/** Whether an `openssl` invocation writes files or acts outside read-only inspection subcommands. */
-function opensslWrites(args: string[]): boolean {
-  const sub = args[0]
-  if (sub === undefined) return true
-  if (HELP_FLAGS.has(sub)) return false
-  if (!OPENSSL_READ_SUBCOMMANDS.has(sub)) return true
-  return args.slice(1).some(
-    (arg) =>
-      OPENSSL_WRITE_FLAGS.has(arg) ||
-      arg.startsWith("-out=") ||
-      arg.startsWith("-keyout=") ||
-      arg.startsWith("-signkey="),
-  )
-}
-
-/** Read-only subcommands of tracehound; install-skill, remove-skill, uninstall, and unknown subcommands write. */
-const TRACEHOUND_READ_SUBCOMMANDS = new Set([
-  "runs", "session", "trace", "problems", "summary", "export-diagnostics", "check-skill", "help", "version",
-])
-
-/** Strictly read-only top-level subcommands of `rizzstructions`. */
-const RIZZSTRUCTIONS_READ_SUBCOMMANDS = new Set([
-  "onboard", "validate", "doctor", "packs", "trace", "version", "help",
-])
-
-/** Strictly read-only `<group> <verb>` subcommands of `rizzstructions` (`rizzplays list` compiles and stays a write). */
-const RIZZSTRUCTIONS_READ_GROUP_VERBS: Record<string, Set<string>> = {
-  targets: new Set(["list", "test", "describe"]),
-  reminder: new Set(["list"]),
-  domain: new Set(["list"]),
-  skill: new Set(["list"]),
-  rizzplays: new Set(["show"]),
-}
-
-/** Value-taking flags on read-only `rizzstructions` invocations that consume the following token. */
-const RIZZSTRUCTIONS_VALUE_FLAGS = new Set([
-  "--config", "--id", "--dir", "--path", "--repo", "--text", "--file", "--session", "--tail", "--log", "--surface",
-])
-
-/** Whether a `rizzstructions` CLI invocation writes or runs an unknown subcommand. */
-function rizzstructionsWrites(args: string[]): boolean {
-  if (args.some((arg) => HELP_FLAGS.has(arg))) return false
-  const positionals: string[] = []
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]
-    if (RIZZSTRUCTIONS_VALUE_FLAGS.has(arg)) {
-      i += 1
-      continue
-    }
-    if (arg.startsWith("-")) continue
-    positionals.push(arg)
-    if (positionals.length >= 2) break
-  }
-  const sub = positionals[0]
-  if (sub === undefined) return true
-  if (RIZZSTRUCTIONS_READ_SUBCOMMANDS.has(sub)) return false
-  const readVerbs = RIZZSTRUCTIONS_READ_GROUP_VERBS[sub]
-  if (!readVerbs) return true
-  const verb = positionals[1]
-  return verb === undefined || !readVerbs.has(verb)
-}
-
-/** Strictly read-only top-level subcommands of `ide-adapter`. */
-const IDE_ADAPTER_READ_SUBCOMMANDS = new Set(["doctor", "version", "help"])
-
-/** Strictly read-only `<group> <verb>` subcommands of `ide-adapter`. */
-const IDE_ADAPTER_READ_GROUP_VERBS: Record<string, Set<string>> = {
-  tools: new Set(["status", "list"]),
-  mcp: new Set(["status", "list"]),
-  hooks: new Set(["status", "list"]),
-  permissions: new Set(["status", "list"]),
-}
-
-/** Value-taking flags on read-only `ide-adapter` invocations. */
-const IDE_ADAPTER_VALUE_FLAGS = new Set(["--ide", "--config", "--dir", "--repo", "--home"])
-
-/** Whether an `ide-adapter` CLI invocation writes or runs an unknown subcommand. */
-function ideAdapterWrites(args: string[]): boolean {
-  if (args.some((arg) => HELP_FLAGS.has(arg))) return false
-  const positionals: string[] = []
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]
-    if (IDE_ADAPTER_VALUE_FLAGS.has(arg)) {
-      i += 1
-      continue
-    }
-    if (arg.startsWith("-")) continue
-    positionals.push(arg)
-    if (positionals.length >= 2) break
-  }
-  const sub = positionals[0]
-  if (sub === undefined) return true
-  if (IDE_ADAPTER_READ_SUBCOMMANDS.has(sub)) return false
-  const readVerbs = IDE_ADAPTER_READ_GROUP_VERBS[sub]
-  if (!readVerbs) return true
-  const verb = positionals[1]
-  return verb === undefined || !readVerbs.has(verb)
-}
-
-/** Flags that strictly query version or help without executing or compiling code. */
-const VERSION_OR_HELP_FLAGS = new Set(["--version", "-v", "-V", "--help", "-h"])
-
-/** Well-known local dev binaries safe to probe with a sole version/help flag via `npx`. */
-const NPX_VERSION_PROBE_TOOLS = new Set([
-  "tsc", "mocha", "karma", "jest", "vitest", "eslint", "prettier", "biome", "oxlint",
-  "babel", "rollup", "webpack", "vite", "esbuild", "tsx", "ts-node", "playwright",
-])
-
-/** Whether `tsc` does anything beyond a single version/help probe. */
-function tscWrites(args: string[]): boolean {
-  return !(args.length === 1 && VERSION_OR_HELP_FLAGS.has(args[0]))
-}
-
-/**
- * Whether `npx` does anything beyond `npx --version/--help` or `npx [--no-install] <known-tool> --version/--help`.
- * Rejects `-y`/`--yes`, unknown packages (which npx could download), and any extra flags or files.
- */
-function npxWrites(args: string[]): boolean {
-  if (args.length === 1 && VERSION_OR_HELP_FLAGS.has(args[0])) return false
-  let idx = 0
-  if (args[idx] === "--no-install" || args[idx] === "--no") idx += 1
-  if (args.length - idx !== 2) return true
-  const tool = args[idx]
-  const flag = args[idx + 1]
-  return !(NPX_VERSION_PROBE_TOOLS.has(tool) && VERSION_OR_HELP_FLAGS.has(flag))
-}
-
-export const COMMAND_WRITE_FORMS: Record<string, (args: string[]) => boolean> = {
-  tracehound: (args) => {
-    const sub = args[0]
-    if (sub === undefined) return true
-    if (HELP_FLAGS.has(sub)) return false
-    return !TRACEHOUND_READ_SUBCOMMANDS.has(sub)
-  },
-  rizzstructions: rizzstructionsWrites,
-  "ide-adapter": ideAdapterWrites,
-  tsc: tscWrites,
-  npx: npxWrites,
-  find: (args) => args.some((arg) => MUTATING_FIND_FLAGS.has(arg)),
-  sort: (args) =>
-    args.some((arg) => arg === "--output" || arg.startsWith("--output=") || /^-[^-]*o/.test(arg)),
-  "ssh-keygen": sshKeygenWrites,
-  openssl: opensslWrites,
-  date: (args) => args.some((arg) => arg === "-s" || arg === "--set"),
-  journalctl: (args) => args.some((arg) => JOURNALCTL_WRITE_FLAGS.has(arg.split("=")[0])),
-  // A bare call lists the units; a subcommand the check does not know as a read acts on them.
-  systemctl: (args) => {
-    const sub = systemctlSubcommand(args)
-    return sub !== undefined && !SYSTEMCTL_READ_SUBCOMMANDS.has(sub)
-  },
-  ip: (args) =>
-    args.some((arg) => ["add", "append", "change", "del", "delete", "flush", "replace", "set"].includes(arg)),
-  // A package query reads; a package change writes.
-  dpkg: (args) =>
-    args.some((arg) => ["-i", "--install", "-r", "--remove", "-P", "--purge", "-A", "--auto-remove"].includes(arg)),
-  // wotter status and check only inspect; update, serve, and unknown subcommands write.
-  wotter: (args) => {
-    let sub: string | undefined
-    for (let i = 0; i < args.length; i += 1) {
-      const arg = args[i]
-      if (arg === "--config" || arg === "-c") {
-        i += 1
-        continue
-      }
-      if (arg.startsWith("-")) continue
-      sub = arg
-      break
-    }
-    if (sub === undefined) return !args.some((arg) => HELP_FLAGS.has(arg))
-    if (sub === "help") return false
-    return sub !== "status" && sub !== "check"
-  },
+  worktree: (args) => (args[0] === "list" ? "read" : "write"),
 }
