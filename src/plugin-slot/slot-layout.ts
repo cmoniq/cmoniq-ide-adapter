@@ -5,6 +5,7 @@
  * the IDE (`opencode.json`, `~/.claude/settings.json`) are never written. Where the slot of an IDE
  * lies and what it holds is in the module of that IDE; `ide-plugin-descriptions.ts` collects them.
  */
+import { join } from "node:path"
 import { homeDir as homeOf } from "@cmoniq/cmoniq-config"
 import type { AgenticIde } from "../events.js"
 
@@ -35,4 +36,9 @@ export interface IdePluginSlot {
 /** The home folder of the user. */
 export function homeDir(env: NodeJS.ProcessEnv = process.env): string {
   return homeOf(env)
+}
+
+/** The state folder of the user: the files that outlive one hook call live below it. */
+export function stateHomeDir(env: NodeJS.ProcessEnv = process.env): string {
+  return env.XDG_STATE_HOME?.trim() || join(homeDir(env), ".local", "state")
 }

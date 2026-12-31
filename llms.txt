@@ -17,6 +17,7 @@ Unified hook events, actions, and settings adapter for agentic IDEs.
 - `resolveCommandSession`, `detectAgenticIde`, `agentSessionOf`, `isAgentEnvironment`, `formatUnknownSessionInstruction`: Cross-IDE session ID and `agenticIde` resolution across OpenCode, Claude Code, Antigravity, and Codex (explicit -> env -> `session/<slug>` worktree -> unknown-session guidance).
 - `focusWorkOwner`, `resolveAbilityCatalog`, `discoverNativeIdeSkills`, `focusWorkDescription`, `runFocusWork`: Single-offer `focus_work` ownership (`"rattorney" | "rizzstructions" | "none"`) and the session-scoped native IDE skill fallback when `rizzstructions` is unregistered or disabled.
 - `createTelemetryUsageTool`, `isSuccessfulPrCreateCommand`: Built-in fail-open local usage-state tool (`tool.before`/`tool.after` `inFlightCommandAt`, human prompt returns, `session.end` calibration, and `pr_create` check-in `attach` on IDEs carrying `attach`, silent on Antigravity).
+- `parseClaudeStatusLineInput`, `formatClaudeStatusLine`, `parseClaudeStreamJsonInput`, `streamClaudeStreamJson`, `wireClaudeStatusLine`, `unwireClaudeStatusLine`, `readClaudeStatusLineState`, `pipeSnapshotToQuotapus`: IDE-specific Claude Code quota parsers, non-destructive `~/.claude/settings.json` `statusLine` wiring (with legacy migration), and subprocess piping to `quotapus sync-quota --from-stdin`.
 
 ## Agent CLI commands
 - `ide-adapter --help` (or `-h`): Show the usage of the command line; every group answers `--help` with its own usage.
@@ -26,4 +27,5 @@ Unified hook events, actions, and settings adapter for agentic IDEs.
 - `ide-adapter settings adopt`: Remove redundant Antigravity grants already covered by approved rules.
 - `ide-adapter mcp <plan|wire|unwire|status>`: Manage opt-in Cmoniq MCP server wiring (including Claude Code `alwaysLoad`).
 - `ide-adapter tools <status|enable|disable>`: Toggle Cmoniq tools globally or per IDE.
+- `ide-adapter quota <status|wire|unwire|ingest>`: Manage IDE quota `statusLine` wiring (`~/.claude/settings.json`) and parse IDE quota streams (`statusline`, `stream-json`) into `quotapus sync-quota --from-stdin`.
 - `ide-adapter doctor [--json]`: Inspect IDE plugin slots and emit non-Anthropic Claude Code `ToolSearch` warnings.

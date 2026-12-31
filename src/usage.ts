@@ -7,15 +7,16 @@
  */
 
 /** The usage of `ide-adapter`. */
-export const IDE_ADAPTER_USAGE = `Usage: ide-adapter <settings|mcp|tools|doctor> [command] [options]
+export const IDE_ADAPTER_USAGE = `Usage: ide-adapter <settings|mcp|tools|quota|doctor> [command] [options]
        ide-adapter --help | -h
        ide-adapter --version | -V
 
 Groups:
-  settings   plan | approve | status | adopt   Manage IDE agent permissions
-  mcp        plan | wire | unwire | status     Manage opt-in Cmoniq MCP server wiring
-  tools      status | enable | disable         Toggle Cmoniq tools globally or per IDE
-  doctor     [--json]                          Inspect IDE plugin slots and environment diagnostics
+  settings   plan | approve | status | adopt     Manage IDE agent permissions
+  mcp        plan | wire | unwire | status       Manage opt-in Cmoniq MCP server wiring
+  tools      status | enable | disable           Toggle Cmoniq tools globally or per IDE
+  quota      wire | unwire | status | ingest     Manage IDE quota statusLine wiring and stream ingest
+  doctor     [--json]                            Inspect IDE plugin slots and environment diagnostics
 
 Options:
   --help, -h       Show this usage and exit

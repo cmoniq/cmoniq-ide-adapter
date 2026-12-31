@@ -1,13 +1,10 @@
-import { deepStrictEqual, ok, strictEqual } from "node:assert"
+import { deepStrictEqual, ok } from "node:assert"
 import { test } from "node:test"
-import { createAntigravityAdapter } from "../src/adapters/antigravity.js"
 import {
   antigravityCannotCarry,
   carryAntigravity,
 } from "../src/adapters/antigravity-carry.js"
 import { translateAntigravityPayload } from "../src/adapters/antigravity-translate.js"
-import { runHook } from "../src/runner.js"
-import type { Tool } from "../src/tool.js"
 import { readAntigravityPayload } from "./payloads.js"
 
 /** The event of a recorded payload and the payload itself. */
@@ -54,21 +51,6 @@ test("a forced ask prompts the developer even when the IDE would carry the call 
   deepStrictEqual(answer, { decision: "force_ask", reason: "the approval of the developer" })
 })
 
-test("a text on the result of a tool call is not carried (SRQ-AIA-003)", () => {
-  const context = contextOf("tool-after.json")
-  const reason = antigravityCannotCarry({ kind: "attach", text: "on the result" }, context.event)
-  ok(reason, "Antigravity cannot carry the action")
-  ok(
-    reason.includes("replaces the result"),
-    `the reason names the way of Antigravity: ${reason}`,
-  )
-  strictEqual(
-    carryAntigravity([{ kind: "attach", text: "on the result" }], context),
-    undefined,
-    "no answer carries the text",
-  )
-})
-
 test("a withdrawal is not carried (SRQ-AIA-003)", () => {
   const context = contextOf("tool-after.json")
   const reason = antigravityCannotCarry(
@@ -92,21 +74,10 @@ test("the instruction of a compaction is not carried (SRQ-AIA-003)", () => {
   )
 })
 
-test("a text is carried only where Antigravity speaks (SRQ-AIA-002)", async () => {
-  const context = contextOf("tool-before.json")
-  const reason = antigravityCannotCarry({ kind: "say", text: "the rule" }, context.event)
-  ok(reason, "Antigravity cannot carry the action at a tool call")
-
-  // The tool asks for a text in a hook Antigravity cannot speak in: the answer stays empty.
-  const tool: Tool = {
-    id: "test-tool",
-    handle: async () => [{ kind: "say", text: "the rule of the turn" }],
-  }
-  const result = await runHook({
-    adapter: createAntigravityAdapter(),
-    tools: [tool],
-    payload: context.payload,
-  })
-  strictEqual(result.answer, undefined, "the answer of a hook that cannot speak is empty")
-  strictEqual(result.stdout, "", "Antigravity reads nothing")
+test("a text is not carried where no call of the model follows (SRQ-AIA-003)", () => {
+  const context = contextOf("session-end.json")
+  const say = antigravityCannotCarry({ kind: "say", text: "the rule" }, context.event)
+  const attach = antigravityCannotCarry({ kind: "attach", text: "the note" }, context.event)
+  ok(say?.includes("Antigravity takes a text at"), `the reason names the way of Antigravity: ${say}`)
+  ok(attach?.includes("only after the call"), `the reason names the way of Antigravity: ${attach}`)
 })

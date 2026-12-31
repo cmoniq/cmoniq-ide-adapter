@@ -14,6 +14,8 @@ export {
   type ShellText,
 } from "./read-shell-text.js"
 
+export { TEXT_PROGRAMS, commandsRunBy, executedCommandsOf, type RunCommand } from "./executed-commands.js"
+
 export { shellWords, splitShellCommands, splitShellParts, withoutKeywords } from "./split-shell-parts.js"
 
 export { takeRedirections, type TakenRedirections } from "./take-redirections.js"

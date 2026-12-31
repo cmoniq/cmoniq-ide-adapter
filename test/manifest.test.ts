@@ -6,9 +6,10 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { dispatchEvent } from "../src/dispatcher.js"
-import type { Logger } from "../src/logging.js"
+import { createInterfaceLogger, type Logger } from "../src/logging.js"
 import { cmoniqToolsPath, loadRegisteredIdeTools, readRegisteredIdeHooks } from "../src/manifest.js"
 import { createClaudeCodeAdapter } from "../src/adapters/claude-code.js"
+import { runHook } from "../src/runner.js"
 
 function makeWarnCapture() {
   const warnings: string[] = []
@@ -290,4 +291,63 @@ test("loadRegisteredIdeTools and dispatchEvent stably order tools by Tool.order 
     logger,
   )
   deepStrictEqual(seen, ["producer-1", "producer-2", "consumer:published=true"])
+})
+
+test("loadRegisteredIdeTools preserves Tool.onHandoff when wrapping with registryTool", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cmoniq-manifest-handoff-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+
+  const modPath = join(dir, "handoff-tool.mjs")
+  writeFileSync(
+    modPath,
+    `export const observed = []
+    export function createHandoffTool() {
+      return {
+        id: "handoff-probe",
+        handle: (event) => event.kind === "tool.after" ? [{ kind: "attach", text: "warning notice" }] : [],
+        onHandoff: (outcome) => {
+          observed.push({ tool: outcome.tool, statuses: outcome.actions.map((a) => a.status) })
+        },
+      }
+    }\n`,
+    "utf8",
+  )
+
+  const manifestPath = join(dir, "cmoniq-tools.json")
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      version: 1,
+      tools: {
+        rattorney: {
+          ideHooks: [{ id: "handoff-probe", entry: modPath, create: "createHandoffTool" }],
+        },
+      },
+    }),
+    "utf8",
+  )
+
+  const { logger } = makeWarnCapture()
+  const loaded = await loadRegisteredIdeTools({ env: { CMONIQ_TOOLS_FILE: manifestPath }, logger })
+  strictEqual(loaded.length, 1)
+  strictEqual(loaded[0]!.registryTool, "rattorney")
+  strictEqual(typeof loaded[0]!.onHandoff, "function", "withRegistryTool must preserve onHandoff")
+
+  const res = await runHook({
+    adapter: createClaudeCodeAdapter(),
+    tools: loaded,
+    payload: {
+      hook_event_name: "PostToolUse",
+      session_id: "ses_handoff_manifest",
+      tool_name: "Read",
+      tool_input: { file_path: join(dir, "a.txt") },
+      tool_response: { content: "ok" },
+      cwd: dir,
+    },
+    logger: createInterfaceLogger({ console: false }),
+  })
+  ok(res.stdout.includes("warning notice"), "attached warning is carried to Claude Code")
+
+  const mod = (await import(`file://${modPath}`)) as { observed: Array<{ tool: string; statuses: string[] }> }
+  deepStrictEqual(mod.observed, [{ tool: "handoff-probe", statuses: ["emitted"] }])
 })

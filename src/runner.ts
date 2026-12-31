@@ -8,6 +8,7 @@ import { dispatchEvent } from "./dispatcher.js"
 import type { Event } from "./events.js"
 import {
   formatHookStdout,
+  safeErrorLogFields,
   type HandoffBoundary,
   type HookAnswerCommit,
   type ToolHandoffOutcome,
@@ -102,19 +103,22 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
       return { stdout: "", outcomes: [] }
     }
 
+    const heldTexts = takeHeldTexts(input, env, logger)
     const event = translation.event
     if (!event) {
-      // The payload is of a shape the adapter knows, but it carries no event: nothing to say.
+      // The payload is of a shape the adapter knows, but it carries no event: only the texts of
+      // earlier tool calls may wait for it.
+      const answer = heldTexts.length > 0 ? input.adapter.heldTexts?.answer(heldTexts) : undefined
       call.set({
         ide: input.adapter.ide,
         version: input.adapter.version,
         kind: "none",
-        actions: 0,
+        actions: heldTexts.length,
         replaced: 0,
         uncarried: 0,
       })
-      call.end("no_event")
-      return { stdout: "", outcomes: [] }
+      call.end(heldTexts.length > 0 ? "answered" : "no_event")
+      return { stdout: formatHookStdout(answer), ...(answer === undefined ? {} : { answer }), outcomes: [] }
     }
     if (event.kind === "prompt" && event.origin === "unknown") {
       // No mark explains the prompt: the line names the program that still sends prompts without
@@ -137,10 +141,10 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
       enrichedEvent,
       input.tools,
       input.adapter,
-      { event: enrichedEvent, payload: input.payload },
+      { event: enrichedEvent, payload: input.payload, env },
       logger,
       env,
-      input.commitAnswer === undefined ? {} : { commitAnswer: input.commitAnswer },
+      { heldTexts, ...(input.commitAnswer === undefined ? {} : { commitAnswer: input.commitAnswer }) },
     )
     call.set({
       ide: input.adapter.ide,
@@ -160,6 +164,19 @@ export async function runHook(input: HookRunInput): Promise<HookRunResult> {
   }
 
   return sessionKey ? await withContext({ cmon_session: sessionKey }, execute) : await execute()
+}
+
+/** The texts of earlier tool calls: a store that cannot be read never stops the hook. */
+function takeHeldTexts(input: HookRunInput, env: NodeJS.ProcessEnv, logger: Logger): readonly string[] {
+  try {
+    return input.adapter.heldTexts?.take(input.payload, env) ?? []
+  } catch (error) {
+    logger.warn("the texts of earlier tool calls are lost", {
+      ide: input.adapter.ide,
+      ...safeErrorLogFields(error),
+    })
+    return []
+  }
 }
 
 /**

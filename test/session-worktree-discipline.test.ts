@@ -112,7 +112,7 @@ function makePort(options: {
 
 
 
-test("the strategy of the discipline creates a worktree with a branch of its own", async () => {
+test("WF-HRN-01: the strategy of the discipline creates a worktree with a branch of its own", async () => {
   const repo = makeRepo()
   const directory = join(dirname(repo), `${basename(repo)}.ses_1`)
   try {

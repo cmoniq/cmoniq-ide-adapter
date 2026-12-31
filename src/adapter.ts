@@ -21,6 +21,19 @@ export interface CarryContext {
   readonly event: Event
   /** The payload of the agentic IDE - the adapter reads the fields the event does not carry. */
   readonly payload: unknown
+  /** The environment of the hook - `process.env` when it is left out. */
+  readonly env?: NodeJS.ProcessEnv
+}
+
+/**
+ * The texts of tool calls that wait for the next call of the model, for an agentic IDE that
+ * takes no text at a tool call (SRQ-AIA-027).
+ */
+export interface HeldTexts {
+  /** Take the waiting texts, oldest first - none when the payload does not come before a model call. */
+  take(payload: unknown, env: NodeJS.ProcessEnv): readonly string[]
+  /** The answer that puts the texts into the session at a payload that carries no event. */
+  answer(texts: readonly string[]): unknown
 }
 
 /**
@@ -54,4 +67,6 @@ export interface Adapter {
     actions: readonly Action[],
     context: CarryContext,
   ): DetailedCarryResult | Promise<DetailedCarryResult>
+  /** Only for an agentic IDE that takes no text at a tool call: the texts that wait. */
+  readonly heldTexts?: HeldTexts
 }

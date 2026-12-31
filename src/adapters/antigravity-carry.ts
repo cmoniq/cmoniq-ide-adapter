@@ -1,7 +1,8 @@
 import type { Action } from "../actions.js"
 import type { CarryContext } from "../adapter.js"
 import type { Event } from "../events.js"
-import type { CarriedActionOutcome, DetailedCarryResult } from "../handoff.js"
+import { formatCarryFailureReason, type CarriedActionOutcome, type DetailedCarryResult } from "../handoff.js"
+import { holdText } from "./antigravity-held-texts.js"
 
 /** The answer of Antigravity: the keys the CLI reads, and nothing else. */
 export interface AntigravityAnswer {
@@ -18,13 +19,22 @@ interface AntigravityStep {
   readonly systemMessage: { readonly systemMessage: string }
 }
 
+/** The answer that puts the texts into the session as system messages. */
+export function answerWithTexts(texts: readonly string[]): AntigravityAnswer {
+  return { injectSteps: texts.map((text) => ({ systemMessage: { systemMessage: text } })) }
+}
+
+function isToolCall(event: Event): boolean {
+  return event.kind === "tool.before" || event.kind === "tool.after"
+}
+
 /** Why Antigravity cannot carry the action at this event - undefined when it can. */
 export function antigravityCannotCarry(action: Action, event: Event): string | undefined {
   switch (action.kind) {
     case "say":
-      return event.kind === "session.start" || event.kind === "prompt"
+      return event.kind === "session.start" || event.kind === "prompt" || isToolCall(event)
         ? undefined
-        : "Antigravity speaks in the hooks of the session and of the invocation"
+        : "Antigravity takes a text at a session start, a prompt and a tool call only"
     case "refuse":
       return event.kind === "tool.before"
         ? undefined
@@ -34,8 +44,9 @@ export function antigravityCannotCarry(action: Action, event: Event): string | u
         ? undefined
         : "Antigravity asks the developer for a tool call only before the call runs"
     case "attach":
-      // The PostToolUse hook of Antigravity can only replace the result of the call.
-      return "Antigravity replaces the result of a tool call, it does not add to it"
+      return event.kind === "tool.after"
+        ? undefined
+        : "Antigravity takes a text about the result of a tool call only after the call"
     case "inform-compaction":
       return "Antigravity documents no hook of a compaction"
     case "trigger-compaction":
@@ -45,15 +56,30 @@ export function antigravityCannotCarry(action: Action, event: Event): string | u
   }
 }
 
+/** Keep a text of a tool call for the next call of the model, whatever the other actions do. */
+function holdForNextModelCall(text: string, context: CarryContext): CarriedActionOutcome {
+  if (text.length === 0) return { status: "unconfirmed", boundary: "none", reason: "empty text is not kept" }
+  try {
+    holdText(context.event.sessionId, text, context.env ?? process.env)
+    return { status: "emitted", boundary: "next-model-call" }
+  } catch (error) {
+    return { status: "failed", boundary: "none", reason: formatCarryFailureReason(error) }
+  }
+}
+
 /**
  * Encode carryable actions into Antigravity's native hook answer alongside one per-action
  * handoff outcome aligned with `actions` (SRQ-AIA-002, SRQ-AIA-003).
+ *
+ * The hooks of a tool call take no text, so a text of a tool call waits for the next call of
+ * the model (SRQ-AIA-027).
  */
 export function carryAntigravityDetailed(
   actions: readonly Action[],
-  _context: CarryContext,
+  context: CarryContext,
 ): DetailedCarryResult {
-  const steps: AntigravityStep[] = []
+  const texts: string[] = []
+  const held = isToolCall(context.event)
   const firstRefusalIndex = actions.findIndex((action) => action.kind === "refuse")
   const firstAskIndex = actions.findIndex((action) => action.kind === "ask")
   const winningDecisionIndex = firstRefusalIndex >= 0 ? firstRefusalIndex : firstAskIndex
@@ -62,8 +88,8 @@ export function carryAntigravityDetailed(
   let reason: string | undefined
   for (let i = 0; i < actions.length; i += 1) {
     const action = actions[i]!
-    if (action.kind === "say" && action.text.length > 0) {
-      steps.push({ systemMessage: { systemMessage: action.text } })
+    if (action.kind === "say" && action.text.length > 0 && !held) {
+      texts.push(action.text)
     } else if (i === winningDecisionIndex) {
       if (action.kind === "refuse") {
         decision = "deny"
@@ -75,8 +101,11 @@ export function carryAntigravityDetailed(
     }
   }
 
-  const emittedSteps = steps.length > 0
+  const emittedSteps = texts.length > 0
   const outcomes: CarriedActionOutcome[] = actions.map((action, i) => {
+    if (held && (action.kind === "say" || action.kind === "attach")) {
+      return holdForNextModelCall(action.text, context)
+    }
     if (action.kind === "say") {
       return action.text.length > 0
         ? { status: "emitted", boundary: "hook-answer" }
@@ -110,7 +139,7 @@ export function carryAntigravityDetailed(
   })
 
   const answer: AntigravityAnswer | undefined = emittedSteps
-    ? { injectSteps: steps }
+    ? answerWithTexts(texts)
     : decision
       ? { decision, reason }
       : undefined
@@ -120,8 +149,8 @@ export function carryAntigravityDetailed(
 /**
  * Carry the actions of the tools into the answer of Antigravity.
  *
- * A text reaches the agent as an injected system message; a refusal stops the tool call
- * with its reason.
+ * A text reaches the agent as an injected system message, a text of a tool call before the next
+ * call of the model; a refusal stops the tool call with its reason.
  */
 export function carryAntigravity(
   actions: readonly Action[],

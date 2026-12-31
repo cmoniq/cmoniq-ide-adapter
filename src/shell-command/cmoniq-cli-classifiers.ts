@@ -36,7 +36,7 @@ function classifyQuotapus(args: string[]): ShellCommandClass {
   if (sub === "sync-activity") return args.includes("--dry-run") ? "read" : "write"
   if (sub === "sync-quota") {
     if (verb === "install" || verb === "uninstall") return "write"
-    return args.includes("--dry-run") || args.includes("--print-status") ? "read" : "write"
+    return args.includes("--dry-run") ? "read" : "write"
   }
   return "uncertain"
 }
@@ -116,11 +116,12 @@ const IDE_ADAPTER_READ_GROUP_VERBS: Readonly<Record<string, ReadonlySet<string>>
   hooks: new Set(["status", "list"]),
   permissions: new Set(["status", "list"]),
   settings: new Set(["status", "list"]),
+  quota: new Set(["status"]),
 }
 const IDE_ADAPTER_WRITE_GROUP_VERBS = new Set([
-  "register", "unregister", "sync", "wire", "install", "uninstall", "approve", "remove", "reset",
+  "register", "unregister", "sync", "wire", "unwire", "install", "uninstall", "approve", "remove", "reset",
 ])
-const IDE_ADAPTER_VALUE_FLAGS = new Set(["--ide", "--config", "--dir", "--repo", "--home"])
+const IDE_ADAPTER_VALUE_FLAGS = new Set(["--ide", "--config", "--dir", "--repo", "--home", "--format", "--machine"])
 
 function classifyIdeAdapter(args: string[]): ShellCommandClass {
   if (args.some((arg) => HELP_FLAGS.has(arg))) return "read"
@@ -128,6 +129,9 @@ function classifyIdeAdapter(args: string[]): ShellCommandClass {
   if (sub === undefined) return "uncertain"
   if (IDE_ADAPTER_READ_SUBCOMMANDS.has(sub)) return "read"
   if (IDE_ADAPTER_WRITE_SUBCOMMANDS.has(sub)) return "write"
+  if (sub === "quota" && verb === "ingest") {
+    return args.includes("--dry-run") || args.includes("--stdout") || args.includes("--print-status") ? "read" : "write"
+  }
   const readVerbs = IDE_ADAPTER_READ_GROUP_VERBS[sub]
   if (readVerbs && verb !== undefined) {
     if (readVerbs.has(verb)) return "read"

@@ -6,12 +6,14 @@ import type { Logger } from "./logging.js"
  * The last observable host boundary at which `ide-adapter` confirmed an action's handoff.
  *
  * Every boundary states only what `ide-adapter` itself could observe (for example a finalized
- * CLI hook answer, a completed stdout write, or a resolved OpenCode synthetic write). None of
- * these values claim that the host model read, kept, or followed the text.
+ * CLI hook answer, a completed stdout write, or a resolved OpenCode synthetic write).
+ * `"next-model-call"` is a text of a tool call that ide-adapter keeps and puts into the session
+ * before the next call of the model (SRQ-AIA-027). None of these values claim that the host model read, kept, or followed the text.
  */
 export type HandoffBoundary =
   | "hook-answer"
   | "stdout-write"
+  | "next-model-call"
   | "synthetic-write"
   | "result-mutation"
   | "compaction-system"

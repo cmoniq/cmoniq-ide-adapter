@@ -1,9 +1,11 @@
 import type { Adapter } from "../adapter.js"
 import {
+  answerWithTexts,
   antigravityCannotCarry,
   carryAntigravity,
   carryAntigravityDetailed,
 } from "./antigravity-carry.js"
+import { takeHeldTexts } from "./antigravity-held-texts.js"
 import {
   ANTIGRAVITY_VERSION,
   translateAntigravityPayload,
@@ -26,5 +28,6 @@ export function createAntigravityAdapter(): Adapter {
     cannotCarry: antigravityCannotCarry,
     carry: carryAntigravity,
     carryWithOutcomes: carryAntigravityDetailed,
+    heldTexts: { take: takeHeldTexts, answer: answerWithTexts },
   }
 }

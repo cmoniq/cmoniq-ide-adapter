@@ -2,6 +2,19 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.20.0 - 2026-12-31
+
+### Added
+
+- In Antigravity, a text that a tool gives at a tool call now reaches the agent before the next call of the model. Before, Antigravity never showed it, because its hooks take no text at a tool call. The report to the tool names this way `next-model-call`.
+- New command group `ide-adapter quota` for the usage limits of Claude Code: `wire` adds a status line to `~/.claude/settings.json` and keeps a status line of your own, `unwire` removes it, `status` shows the current state, and `ingest` reads the limits from the status line or from `stream-json` output and passes them to `quotapus`. `ingest` needs `quotapus` 0.10.0 or newer, unless you use `--stdout` or `--dry-run`.
+- `executedCommandsOf` and `commandsRunBy` tell which commands a shell line really runs, without wrappers, program paths and global options. `git -C <path> commit` is read as `git commit`.
+- `runIdeAdapterCliAsync` runs the command line from your own code, including `quota ingest`.
+
+### Fixed
+
+- A tool that is loaded through the Cmoniq tools registry now gets the report about its delivered texts (`onHandoff`). Before, the report was lost, so the tool could send the same text again.
+
 ## 0.19.0 - 2026-12-31
 
 ### Added

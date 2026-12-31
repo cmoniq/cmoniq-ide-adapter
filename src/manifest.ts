@@ -176,5 +176,6 @@ function withRegistryTool(tool: Tool, registryTool: string): Tool {
     ...(tool.attach === undefined ? {} : { attach: (host) => tool.attach!(host) }),
     handle: (event, context) => tool.handle(event, context),
     ...(tool.report === undefined ? {} : { report: (report) => tool.report!(report) }),
+    ...(tool.onHandoff === undefined ? {} : { onHandoff: (outcome) => tool.onHandoff!(outcome) }),
   }
 }

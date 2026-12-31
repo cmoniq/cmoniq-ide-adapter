@@ -55,9 +55,9 @@ test("every agentic IDE tells the tool what it can carry at the event (SRQ-AIA-0
   })
 
   deepStrictEqual(seen, [
-    // Antigravity speaks at a prompt only, and it reads the text of a tool as it is.
+    // Antigravity takes a text at a prompt and at a tool call, and it reads the text of a tool as it is.
     { canSay: true, supportsContextMarks: false, reportsHandoff: true },
-    { canSay: false, supportsContextMarks: false, reportsHandoff: true },
+    { canSay: true, supportsContextMarks: false, reportsHandoff: true },
     // Claude Code takes a text into the session, and it reads the markers of the pruner.
     { canSay: true, supportsContextMarks: true, reportsHandoff: true },
     // Codex takes a text into the session, and it reads the text of a tool as it is.

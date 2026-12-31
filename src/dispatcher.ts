@@ -39,6 +39,8 @@ export interface DispatchOptions {
    * and re-throwing.
    */
   readonly commitAnswer?: (commit: HookAnswerCommit) => HandoffBoundary | void | Promise<HandoffBoundary | void>
+  /** Texts of earlier tool calls that come before the texts of this event (SRQ-AIA-027). */
+  readonly heldTexts?: readonly string[]
 }
 
 /** What the dispatcher did with one event. */
@@ -108,7 +110,7 @@ export async function dispatchEvent(
 
   const toolPlans: ToolPlan[] = []
   const toolsById = new Map<string, Tool>()
-  const carryList: Action[] = []
+  const carryList: Action[] = (options.heldTexts ?? []).map((text) => ({ kind: "say", text }))
   const uncarriedRecords: { tool: Tool; plan: ActionPlan; reason: string }[] = []
 
   for (const tool of orderTools(tools)) {
@@ -139,7 +141,7 @@ export async function dispatchEvent(
     toolPlans.push({ tool, actions })
   }
 
-  if (toolPlans.length === 0) {
+  if (toolPlans.length === 0 && carryList.length === 0) {
     return { answer: undefined, carried: 0, uncarried: [], replaced: 0, outcomes: [] }
   }
 

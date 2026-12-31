@@ -81,6 +81,7 @@ if (result.stdout) process.stdout.write(result.stdout)
 | `setupSessionWorktree(port)` | Wire IDE-side worktree strategy and post-landing cleanup through a host port |
 | `writeSessionEnv(sessionId, envFile)` | Write `RATTORNEY_SESSION_ID` and `RATTORNEY_PROGRAM=claude-code` into the Claude Code hook environment file |
 | `startHookDaemon(options)`, `sendHookToDaemon(...)` | Warm local Unix-socket hook daemon used lazily by subprocess IDE slots (invalidates automatically on build/config changes, auto-exits when idle, fails open cold; set `CMONIQ_HOOK_DAEMON=off` to disable) |
+| `parseClaudeStatusLineInput`, `formatClaudeStatusLine`, `parseClaudeStreamJsonInput`, `streamClaudeStreamJson`, `wireClaudeStatusLine`, `unwireClaudeStatusLine`, `readClaudeStatusLineState`, `pipeSnapshotToQuotapus` | IDE-specific Claude Code quota parsers (`statusLine` JSON and bounded `stream-json` NDJSON), non-destructive `~/.claude/settings.json` `statusLine` wiring (with legacy migration), and subprocess piping to `quotapus sync-quota --from-stdin` |
 
 ## Events and actions
 
@@ -97,8 +98,8 @@ if (result.stdout) process.stdout.write(result.stdout)
 
 | Action kind | Effect in the IDE |
 | :--- | :--- |
-| `say` | Inject text into the session |
-| `attach` | Attach text next to a tool call result |
+| `say` | Inject text into the session (in Antigravity, a text of a tool call comes before the next call of the model) |
+| `attach` | Attach text next to a tool call result (in Antigravity, before the next call of the model) |
 | `refuse` | Block the tool call with a reason read by the agent |
 | `ask` | Prompt the user to approve the tool call |
 | `withdraw` | Remove previously injected text from the session |
@@ -111,7 +112,7 @@ An action that an IDE cannot execute is never simulated silently: the adapter no
 
 Every tool may implement an optional `onHandoff(outcome: ToolHandoffOutcome)` callback (existing tools without `onHandoff` stay compatible), and both `dispatchEvent` and `runHook` return `outcomes` in tool dispatch order.
 
-- **What each `HandoffBoundary` proves:** `hook-answer` (encoded into the final native hook response), `stdout-write` (written by the CLI hook stdout committer), `synthetic-write` (OpenCode `ctx.session.synthetic` resolved), `result-mutation` (`input.result` updated on OpenCode `tool:execute.after`), `compaction-system` (`compaction.system` appended on OpenCode `compaction`), `permission-assert` (OpenCode `ctx.permission.assert` resolved), `compact-call` (OpenCode `ctx.session.compact` resolved), and `refusal-throw` (OpenCode `tool:execute.before` refusal thrown). **No boundary claims that the host model read or followed the text.**
+- **What each `HandoffBoundary` proves:** `hook-answer` (encoded into the final native hook response), `stdout-write` (written by the CLI hook stdout committer), `synthetic-write` (OpenCode `ctx.session.synthetic` resolved), `result-mutation` (`input.result` updated on OpenCode `tool:execute.after`), `compaction-system` (`compaction.system` appended on OpenCode `compaction`), `permission-assert` (OpenCode `ctx.permission.assert` resolved), `compact-call` (OpenCode `ctx.session.compact` resolved), `next-model-call` (Antigravity: ide-adapter keeps the text of a tool call and puts it into the session before the next call of the model), and `refusal-throw` (OpenCode `tool:execute.before` refusal thrown). **No boundary claims that the host model read or followed the text.**
 - **Unconfirmed vs. success:** a missing OpenCode `synthetic` / `compact` / `permission.assert` writer, an unattachable tool result, empty text, a decision shadowed by an earlier `refuse`, or an action skipped after a refusal reports `unconfirmed` (`boundary: "none"`), never `emitted`.
 - **Guard and log safety:** failures in `Tool.report()` or `Tool.onHandoff()` are isolated per tool, never alter a guard refusal, and log only safe structural fields (`ide`, `tool`, `action`/`event_kind`, `error_name`, `error_code`) without prompt or action text.
 - **Consumer compatibility & rollout:** minimum compatible release is `@cmoniq/cmoniq-ide-adapter >= 0.17.0` (additive minor release). Roll out in order: (1) release `ide-adapter >= 0.17.0`, (2) refresh installed IDE plugin slots (`wotter update` / `installIdePlugin`) so hook scripts pass `commitAnswer`, (3) release consumers requiring `onHandoff` / `outcomes` while treating legacy hosts without `onHandoff` as unconfirmed.
@@ -126,7 +127,7 @@ Every tool may implement an optional `onHandoff(outcome: ToolHandoffOutcome)` ca
 
 ## CLI
 
-`ide-adapter` ships four CLI groups reading from `~/.config/cmoniq/cmoniq-tools.json` across Antigravity, Claude Code, Codex, and OpenCode:
+`ide-adapter` ships five CLI groups reading from `~/.config/cmoniq/cmoniq-tools.json` across Antigravity, Claude Code, Codex, and OpenCode:
 
 ```bash
 # Ask the command what it does
@@ -150,11 +151,17 @@ ide-adapter mcp status        # report wired/unwired state and drift across IDEs
 ide-adapter tools status                              # show global, per-IDE, and per-tool enablement
 ide-adapter tools enable|disable [--ide <id>] [<tool>] # update toggles atomically at any scope
 
+# IDE quota statusLine wiring and passive stream ingestion (forwards to quotapus sync-quota --from-stdin)
+ide-adapter quota status [--ide claude-code] [--json] # inspect Claude Code statusLine ownership
+ide-adapter quota wire [--ide claude-code] [--dry-run] [--json]   # non-destructively wire or migrate statusLine
+ide-adapter quota unwire [--ide claude-code] [--dry-run] [--json] # remove ide-adapter/legacy statusLine (preserves custom)
+ide-adapter quota ingest --ide claude-code --format <statusline|stream-json> [--print-status] [--stdout] [--dry-run] [--json]
+
 # Environment and plugin-slot diagnostics
 ide-adapter doctor [--json]                           # check IDE plugin slots and non-Anthropic Claude Code ToolSearch config
 ```
 
-`--help` and `-h` print the usage of the command line on stdout and exit 0; every group (`settings`, `mcp`, `tools`, `doctor`) answers them with its own usage.
+`--help` and `-h` print the usage of the command line on stdout and exit 0; every group (`settings`, `mcp`, `tools`, `quota`, `doctor`) answers them with its own usage.
 
 OpenCode's `opencode.json` is never mutated by `settings approve` or `mcp wire`; both report drift so git-managed configs stay untouched.
 

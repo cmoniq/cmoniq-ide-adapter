@@ -178,7 +178,7 @@ test("Check 1 (Codex, Claude Code, Antigravity): per-tool outcomes match indepen
         ]
       }
       if (event.kind === "tool.after") {
-        return [{ kind: "attach", text: "cannot attach here" }]
+        return [{ kind: "attach", text: "note on the result" }]
       }
       return []
     },
@@ -212,8 +212,8 @@ test("Check 1 (Codex, Claude Code, Antigravity): per-tool outcomes match indepen
     logger: silentLogger(),
   })
   strictEqual(agyAfter.stdout, "")
-  strictEqual(agyAfter.outcomes[0]!.actions[0]!.status, "uncarried")
-  strictEqual(agyAfter.outcomes[0]!.actions[0]!.boundary, "none")
+  strictEqual(agyAfter.outcomes[0]!.actions[0]!.status, "emitted")
+  strictEqual(agyAfter.outcomes[0]!.actions[0]!.boundary, "next-model-call")
 })
 
 test("Check 1 (OpenCode): per-tool outcomes match synthetic writes, layered result mutations, compaction system prompts, and report() replacements", async () => {

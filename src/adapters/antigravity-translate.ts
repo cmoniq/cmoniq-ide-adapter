@@ -245,13 +245,13 @@ function translateStop(record: Record<string, unknown>, sessionId: string): Tran
 }
 
 /** The record of an unknown value, when it is one. */
-function asRecord(value: unknown): Record<string, unknown> | undefined {
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
   return value as Record<string, unknown>
 }
 
 /** A field of a record, when it carries a text. */
-function readString(record: Record<string, unknown>, key: string): string | undefined {
+export function readString(record: Record<string, unknown>, key: string): string | undefined {
   const value = record[key]
   return typeof value === "string" && value !== "" ? value : undefined
 }

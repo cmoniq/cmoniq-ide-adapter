@@ -14,7 +14,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { homeDir } from "../plugin-slot/slot-layout.js"
+import { stateHomeDir } from "../plugin-slot/slot-layout.js"
 import { pathsOfOwnCommits } from "./own-commits.js"
 import { worktreeOfSession } from "./session-worktree.js"
 import {
@@ -40,8 +40,7 @@ interface Snapshot {
 
 /** The file the snapshot of a session lives in. */
 export function changedPathsFile(sessionId: string, env: NodeJS.ProcessEnv = process.env): string {
-  const stateDir = env.XDG_STATE_HOME?.trim() || join(homeDir(env), ".local", "state")
-  return join(stateDir, CHANGED_PATHS_FOLDER, `${sessionId}.json`)
+  return join(stateHomeDir(env), CHANGED_PATHS_FOLDER, `${sessionId}.json`)
 }
 
 /**

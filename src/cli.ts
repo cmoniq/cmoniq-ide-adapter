@@ -40,6 +40,7 @@ import { openCodeDrift, openCodeFile, openCodePermission } from "./settings/open
 import { checkClaudeToolSearchEnv } from "./mcp/check-claude-tool-search.js"
 import { runMcpCli } from "./mcp/cli-mcp.js"
 import { inspectIdePlugins } from "./plugin-slot/inspect-ide-plugins.js"
+import { runQuotaCliAsync, runQuotaCliSync } from "./quota/cli-quota.js"
 import { runToolsCli } from "./tools-cli.js"
 import { IDE_ADAPTER_USAGE } from "./usage.js"
 
@@ -100,12 +101,15 @@ export function runCli(argv: readonly string[], env: NodeJS.ProcessEnv = process
   if (command === "tools") {
     return runToolsCli(argv.slice(1), env)
   }
+  if (command === "quota") {
+    return runQuotaCliSync(argv.slice(1), env)
+  }
   if (command === "doctor") {
     return doctorCommand(argv.slice(1), env)
   }
   if (command !== "settings") {
     process.stderr.write(
-      `REFUSED: Unknown command "${command}". Expected one of: settings, mcp, tools, doctor.\n  Way out: run "ide-adapter --help".\n${IDE_ADAPTER_USAGE}`,
+      `REFUSED: Unknown command "${command}". Expected one of: settings, mcp, tools, quota, doctor.\n  Way out: run "ide-adapter --help".\n${IDE_ADAPTER_USAGE}`,
     )
     return 2
   }
@@ -347,6 +351,19 @@ function isDirectInvocation(): boolean {
   }
 }
 
+/** Async entrypoint supporting streaming `quota ingest` alongside all synchronous commands. */
+export async function runCliAsync(
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<number> {
+  if (argv[0] === "quota") {
+    return await runQuotaCliAsync(argv.slice(1), env)
+  }
+  return runCli(argv, env)
+}
+
 if (isDirectInvocation()) {
-  process.exitCode = runCli(process.argv.slice(2))
+  runCliAsync(process.argv.slice(2)).then((code) => {
+    process.exitCode = code
+  })
 }

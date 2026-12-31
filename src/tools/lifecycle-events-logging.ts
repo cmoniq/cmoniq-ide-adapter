@@ -13,7 +13,7 @@ import { dirname, join } from "node:path"
 import type { Action } from "../actions.js"
 import type { Event } from "../events.js"
 import type { Tool } from "../tool.js"
-import { homeDir } from "../plugin-slot/slot-layout.js"
+import { stateHomeDir } from "../plugin-slot/slot-layout.js"
 
 /** The name of the file the events are written to. */
 export const LIFECYCLE_EVENTS_LOG_FILENAME = "lifecycle-events.log"
@@ -42,8 +42,7 @@ export interface LifecycleEventsOptions {
  * writes into the same log and a reader finds the lifecycle of all of them in one file.
  */
 export function lifecycleEventsLogPath(env: NodeJS.ProcessEnv = process.env): string {
-  const stateDir = env.XDG_STATE_HOME?.trim() || join(homeDir(env), ".local", "state")
-  return join(stateDir, LIFECYCLE_EVENTS_LOG_FOLDER, LIFECYCLE_EVENTS_LOG_FILENAME)
+  return join(stateHomeDir(env), LIFECYCLE_EVENTS_LOG_FOLDER, LIFECYCLE_EVENTS_LOG_FILENAME)
 }
 
 /**
