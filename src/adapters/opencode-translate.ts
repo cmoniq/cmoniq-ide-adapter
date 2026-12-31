@@ -73,7 +73,7 @@ export function translateOpenCodePayload(
   if (!body) return { ok: false, missingField: "payload", detail: kind }
   switch (kind) {
     case "prompt":
-      return translatePrompt(body)
+      return translatePrompt(body, bus)
     case "tool.before":
       return translateTool(body, false, bus.cwd)
     case "tool.after":
@@ -100,13 +100,33 @@ function translateBus(
 }
 
 /** A prompt of OpenCode: typed in the TUI or sent by a program, as its metadata marks it. */
-function translatePrompt(body: Record<string, unknown>): Translation {
+function translatePrompt(body: Record<string, unknown>, bus: OpenCodeEventTranslator): Translation {
   const sessionId = readString(body, "sessionID")
   if (!sessionId) return { ok: false, missingField: "sessionID" }
   const text = readString(asRecord(body.prompt) ?? {}, "text")
   if (!text) return { ok: false, missingField: "prompt.text" }
   const metadata = asRecord(body.metadata)
-  const sender = readSender(metadata, sessionId)
+  const rawParentId = readString(body, "parentID")
+  const rawParentSessionId = readString(body, "parentSessionID")
+  const knownParent = bus.parentSessionOf?.(sessionId)
+  const parentValue =
+    (rawParentId && rawParentId !== sessionId ? rawParentId : undefined) ??
+    (rawParentSessionId && rawParentSessionId !== sessionId ? rawParentSessionId : undefined) ??
+    (knownParent && knownParent !== sessionId ? knownParent : undefined)
+  const parentField = rawParentId
+    ? "parentID"
+    : rawParentSessionId
+      ? "parentSessionID"
+      : "session.created.parentID"
+  const marks = readMarks(metadata, sessionId)
+  if (parentValue && !marks.some((mark) => mark.origin === "user")) {
+    marks.push({ name: "ide:subagent", origin: "program" })
+  }
+  const sender =
+    readSender(metadata, sessionId) ??
+    (parentValue
+      ? { value: { name: "opencode-subagent", sessionId: parentValue }, field: parentField }
+      : undefined)
   return {
     ok: true,
     event: buildPromptEvent({
@@ -115,8 +135,9 @@ function translatePrompt(body: Record<string, unknown>): Translation {
       sessionId: { value: sessionId, field: "sessionID" },
       prompt: { value: text, field: "prompt.text" },
       paths: { promptId: "messageID", files: "prompt.files" },
-      marks: readMarks(metadata, sessionId),
+      marks,
       ...(sender ? { sender } : {}),
+      ...(parentValue ? { parentSessionId: { value: parentValue, field: parentField } } : {}),
       ...(metadata ? { metadata: { value: metadata, field: "metadata" } } : {}),
     }),
   }

@@ -33,6 +33,8 @@ export interface SessionStartEvent extends EventBase {
   readonly cwd: string
   /** How the session started: `startup`, `resume`, `clear`, ... - when the IDE names it. */
   readonly source?: string
+  /** The parent or root session id when this session is a child subagent session; absent otherwise. */
+  readonly parentSessionId?: string
 }
 
 /**
@@ -84,6 +86,8 @@ export interface PromptEvent extends EventBase {
   readonly files?: readonly unknown[]
   /** The program that sent the prompt, when its mark names it. */
   readonly sender?: PromptSender
+  /** The parent or root session id when this session is a child subagent session; absent otherwise. */
+  readonly parentSessionId?: string
   /** The metadata of the prompt: a program marks its own prompts with it (OpenCode). */
   readonly metadata?: Record<string, unknown>
   /** Every other value of the payload, under the name the agentic IDE gives it. */
@@ -160,6 +164,8 @@ export interface SessionEndEvent extends EventBase {
   readonly kind: "session.end"
   /** How the session ended. */
   readonly reason: string
+  /** The parent or root session id when this session is a child subagent session; absent otherwise. */
+  readonly parentSessionId?: string
 }
 
 /**

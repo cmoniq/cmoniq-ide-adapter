@@ -376,6 +376,25 @@ test("Antigravity skips hook-injected SYSTEM_SDK steps and handles wakeup SYSTEM
   strictEqual(staleRes.warnings.length, 1)
 })
 
+test("an Antigravity subagent prompt with distinct rootConversationId has origin program, ide:subagent mark, parentSessionId, and zero WARN lines (SRQ-AIA-016)", async (t) => {
+  const transcript = writeTranscript([{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "audit docs" }])
+  t.after(transcript.remove)
+  const parentId = "5ac4869a-9860-4f49-9fbd-5a1dddfe74ee"
+  const childId = "ac229b04-922a-48de-a521-f9ed55b51761"
+  const { event, warnings } = await runPrompt(createAntigravityAdapter(), {
+    ...readAntigravityPayload("prompt.json"),
+    conversationId: childId,
+    rootConversationId: parentId,
+    lastUserInput: "audit docs",
+    transcriptPath: transcript.path,
+  })
+  strictEqual(event.origin, "program")
+  deepStrictEqual(event.marks, ["ide:subagent"])
+  strictEqual(event.parentSessionId, parentId)
+  deepStrictEqual(event.sender, { name: "antigravity-subagent", sessionId: parentId })
+  deepStrictEqual(warnings, [])
+})
+
 test("the prompt event has the same fields for every agentic IDE (SRQ-AIA-001)", async (t) => {
   const transcript = writeTranscript([{ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "hi" }])
   t.after(transcript.remove)

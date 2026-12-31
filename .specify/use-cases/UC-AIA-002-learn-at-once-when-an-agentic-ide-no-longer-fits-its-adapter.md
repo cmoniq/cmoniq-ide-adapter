@@ -9,7 +9,7 @@ draft_state: ai-generated
 
 > **Status:** Implemented. The rows SRQ-AIA-004, 005 and 010 are implemented.
 >
-> **Required by:** [PRQ-AIA-001](../intent/PRQ-AIA-001-the-tools-of-simon-ide-reach-every-agentic-ide-through-one-interface.md)
+> **Required by:** [PRQ-AIA-001](../intent/PRQ-AIA-001-the-tools-of-workspace-ide-reach-every-agentic-ide-through-one-interface.md)
 
 - **Primary actor:** the developer.
 - **Story:** OpenCode is upgraded and renames a field of its payload. Instead of rattorney falling back in

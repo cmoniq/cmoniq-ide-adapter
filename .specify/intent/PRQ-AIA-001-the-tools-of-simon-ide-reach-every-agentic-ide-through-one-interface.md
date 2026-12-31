@@ -15,7 +15,7 @@ The Cmoniq tools shall reach every agentic IDE that the developer uses through o
 
 ## Rationale
 
-Simon: *"there shall be an abstraction layer that exposes a single interface for all my tools to implement
+the developer: *"there shall be an abstraction layer that exposes a single interface for all my tools to implement
 against, then this abstraction layer shall handle each agent ide (opencode/claude/antigravity)."*
 
 Today each tool reaches each agentic IDE on its own, and a change of an agentic IDE breaks each tool separately
@@ -24,7 +24,7 @@ no longer exists and fell back to a separate message on all 11 countdowns of the
 built on the old payload, kept passing. On this machine the Antigravity CLI ran without any Cmoniq tool,
 and nothing said so. Harness plugins (such as session-worktree) existed only for OpenCode.
 
-Simon on the placement: *"rizzstructions just edits the context, there could be other features that would need
+The developer on the placement: *"rizzstructions just edits the context, there could be other features that would need
 agent ide adapters"*. On compaction: *"I specifically want to inform the compaction!"*
 
 ## Scope
@@ -32,7 +32,7 @@ agent ide adapters"*. On compaction: *"I specifically want to inform the compact
 **In this version:** the agentic IDEs OpenCode, Claude Code, Codex and Antigravity; the tools
 rizzstructions, rattorney, the session-worktree tool and lifecycle-events-logging.
 
-**Not a goal:** tools outside the Cmoniq suite, and finding tools at runtime. Simon:
+**Not a goal:** tools outside the Cmoniq suite, and finding tools at runtime. The developer:
 
 > *"the adapter shall just be used for implementations of simon_ide, not be discovered dynamically"*
 

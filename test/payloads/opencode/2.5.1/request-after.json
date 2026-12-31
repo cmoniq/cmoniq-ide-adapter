@@ -35,7 +35,7 @@
             "type": "array"
           },
           "facts": {
-            "description": "One string of prose that states what the message says, not a list or an object. Example: \"Simon approves Q1 to Q3 and asks for notes on the tasks.\"",
+            "description": "One string of prose that states what the message says, not a list or an object. Example: \"the developer approves Q1 to Q3 and asks for notes on the tasks.\"",
             "type": "string"
           },
           "mood": {
@@ -133,13 +133,13 @@
     },
     "input": {
       "chat": "read-only question: report the \"type\" field of package.json",
-      "facts": "Simon asks a read-only question: read package.json in the working directory and report the value of its \"type\" field."
+      "facts": "the developer asks a read-only question: read package.json in the working directory and report the value of its \"type\" field."
     },
     "messageID": "msg_25cca7092001wj6CZ4MQ1hBDzi",
     "result": {
       "content": [
         {
-          "text": "Informative note to all agents: This is a context landmark that situates the rattorney.message of msg:2026-12-09T21-51-40-215Z:ses_da33594cfffed8Y0j5FQ0s70mV within your context: cmon-rattorney-76f7832c8b5c. It can serve as a point of reference.\nInformative note to all agents: This is the start of a context section that holds the rattorney.reading of msg:2026-12-09T21-51-40-215Z:ses_da33594cfffed8Y0j5FQ0s70mV within your context: cmon-rattorney-2df439413033. It can serve as a point of reference.\nThe reading is on record (msg:2026-12-09T21-51-40-215Z:ses_da33594cfffed8Y0j5FQ0s70mV, state=working).\n\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 [rattorney:next-step] NEXT STEP MANUAL \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n- \"clarify_request\": if anything is blocking/ambiguous, record clarifying questions (\"questions\": [\"...\"]) and wait for Simon.\n- \"validate_request\": before answering, check the result against \"expected-result\" with \"verdict\" (\"completed\" | \"judgement-needed\") and observed \"evidence\".\n- \"list_session_requests\", \"get_request_thread\", \"list_open_requests\", \"close_requests\": inspect or bulk-conclude requests.\n\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 [/rattorney:next-step] \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\nInformative note to all agents: This is the end of the context section cmon-rattorney-2df439413033. It can serve as a point of reference.",
+          "text": "Informative note to all agents: This is a context landmark that situates the rattorney.message of msg:2026-12-09T21-51-40-215Z:ses_da33594cfffed8Y0j5FQ0s70mV within your context: cmon-rattorney-76f7832c8b5c. It can serve as a point of reference.\nInformative note to all agents: This is the start of a context section that holds the rattorney.reading of msg:2026-12-09T21-51-40-215Z:ses_da33594cfffed8Y0j5FQ0s70mV within your context: cmon-rattorney-2df439413033. It can serve as a point of reference.\nThe reading is on record (msg:2026-12-09T21-51-40-215Z:ses_da33594cfffed8Y0j5FQ0s70mV, state=working).\n\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 [rattorney:next-step] NEXT STEP MANUAL \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n- \"clarify_request\": if anything is blocking/ambiguous, record clarifying questions (\"questions\": [\"...\"]) and wait for the developer.\n- \"validate_request\": before answering, check the result against \"expected-result\" with \"verdict\" (\"completed\" | \"judgement-needed\") and observed \"evidence\".\n- \"list_session_requests\", \"get_request_thread\", \"list_open_requests\", \"close_requests\": inspect or bulk-conclude requests.\n\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 [/rattorney:next-step] \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\nInformative note to all agents: This is the end of the context section cmon-rattorney-2df439413033. It can serve as a point of reference.",
           "type": "text"
         }
       ]

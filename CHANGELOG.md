@@ -2,6 +2,12 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.19.0 - 2026-12-31
+
+### Added
+
+- Propagate `parentSessionId` on session start, prompt, and session end events for Antigravity and OpenCode subagent sessions.
+
 ## 0.18.0 - 2026-12-31
 
 ### added

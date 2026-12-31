@@ -39,6 +39,7 @@ export interface PromptEventInput {
   readonly paths: Partial<Record<PayloadField, string>>
   readonly marks: readonly PromptMark[]
   readonly sender?: SourcedValue<PromptSender>
+  readonly parentSessionId?: SourcedValue<string>
   readonly metadata?: SourcedValue<Record<string, unknown>>
 }
 
@@ -73,6 +74,7 @@ export function buildPromptEvent(input: PromptEventInput): PromptEvent {
     note(name, path)
   }
   if (input.sender) note("sender", input.sender.field)
+  if (input.parentSessionId) note("parentSessionId", input.parentSessionId.field)
   if (input.metadata) note("metadata", input.metadata.field)
 
   const ideDetails = collectDetails(payload, taken)
@@ -87,6 +89,7 @@ export function buildPromptEvent(input: PromptEventInput): PromptEvent {
     marks: input.marks.map((mark) => mark.name),
     ...(fields as Partial<Pick<PromptEvent, PayloadField>>),
     ...(input.sender ? { sender: input.sender.value } : {}),
+    ...(input.parentSessionId ? { parentSessionId: input.parentSessionId.value } : {}),
     ...(input.metadata ? { metadata: input.metadata.value } : {}),
     ideDetails,
     sources,

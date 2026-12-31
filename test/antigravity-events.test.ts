@@ -24,13 +24,13 @@ const REQUIRED: Readonly<Record<Event["kind"], readonly string[]>> = {
 
 /** The fields an event of a kind may carry - the shape of the interface (SRQ-AIA-001). */
 const ALLOWED: Readonly<Record<Event["kind"], readonly string[]>> = {
-  "session.start": [...REQUIRED["session.start"]],
-  prompt: [...REQUIRED.prompt, "cwd", "model", "transcriptPath"],
+  "session.start": [...REQUIRED["session.start"], "parentSessionId"],
+  prompt: [...REQUIRED.prompt, "cwd", "model", "transcriptPath", "sender", "parentSessionId"],
   "tool.before": [...REQUIRED["tool.before"], "path", "command", "input", "cwd"],
   "tool.after": [...REQUIRED["tool.after"], "path", "command", "input", "cwd"],
   "compaction.before": [...REQUIRED["compaction.before"]],
   "compaction.after": [...REQUIRED["compaction.after"]],
-  "session.end": [...REQUIRED["session.end"]],
+  "session.end": [...REQUIRED["session.end"], "parentSessionId"],
   observation: [...REQUIRED.observation],
 }
 
@@ -306,6 +306,49 @@ test("PreInvocation with empty lastUserInput translates using the transcript tai
   delete missing.lastUserInput
   const dropped = translateAntigravityPayload(missing)
   deepStrictEqual(dropped, { ok: false, missingField: "lastUserInput" })
+})
+
+test("Antigravity subagent payloads where rootConversationId differs from conversationId carry parentSessionId and program origin (SRQ-AIA-001, SRQ-AIA-016)", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ag-subagent-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const transcript = join(dir, "subagent.jsonl")
+  writeFileSync(
+    transcript,
+    JSON.stringify({ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "audit docs" }) + "\n",
+  )
+
+  const parentId = "5ac4869a-9860-4f49-9fbd-5a1dddfe74ee"
+  const childId = "ac229b04-922a-48de-a521-f9ed55b51761"
+
+  const start = translateAntigravityPayload({
+    ...readAntigravityPayload("session-start.json"),
+    conversationId: childId,
+    rootConversationId: parentId,
+  })
+  ok(start.ok && start.event?.kind === "session.start")
+  deepStrictEqual(start.event.parentSessionId, parentId)
+
+  const prompt = translateAntigravityPayload({
+    ...readAntigravityPayload("prompt.json"),
+    conversationId: childId,
+    rootConversationId: parentId,
+    lastUserInput: "audit docs",
+    transcriptPath: transcript,
+  })
+  ok(prompt.ok && prompt.event?.kind === "prompt")
+  deepStrictEqual(prompt.event.origin, "program")
+  deepStrictEqual(prompt.event.marks, ["ide:subagent"])
+  deepStrictEqual(prompt.event.parentSessionId, parentId)
+  deepStrictEqual(prompt.event.sender, { name: "antigravity-subagent", sessionId: parentId })
+  deepStrictEqual(prompt.event.sources.parentSessionId, { ide: "antigravity", field: "rootConversationId" })
+
+  const stop = translateAntigravityPayload({
+    ...readAntigravityPayload("session-end.json"),
+    conversationId: childId,
+    rootConversationId: parentId,
+  })
+  ok(stop.ok && stop.event?.kind === "session.end")
+  deepStrictEqual(stop.event.parentSessionId, parentId)
 })
 
 test("the adapter names the agentic IDE and its version", () => {

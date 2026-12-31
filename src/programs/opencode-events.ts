@@ -36,6 +36,8 @@ export interface OpenCodeEventTranslatorOptions {
 export interface OpenCodeEventTranslator {
   /** The directory the session works in - the adapter knows it, the payload of a tool call does not. */
   readonly cwd?: string
+  /** Known distinct parent session id recorded on `session.created`, if this session is a child subagent. */
+  readonly parentSessionOf?: (sessionId: string) => string | undefined
   translate(raw: OpenCodeRawEvent): OpenCodeEventTranslation
 }
 
@@ -109,9 +111,13 @@ export function createOpenCodeEventTranslator(
   options: OpenCodeEventTranslatorOptions = {},
 ): OpenCodeEventTranslator {
   const calls = new Map<string, RunningCall>()
+  const parentSessions = new Map<string, string>()
 
   return {
     cwd: options.cwd,
+    parentSessionOf(sessionId: string): string | undefined {
+      return parentSessions.get(sessionId)
+    },
     translate(raw: OpenCodeRawEvent): OpenCodeEventTranslation {
       if (!BUS_TYPES.has(raw.type)) {
         return { ok: false, missingField: "kind", detail: raw.type }
@@ -124,6 +130,8 @@ export function createOpenCodeEventTranslator(
         case "session.created": {
           const cwd = options.cwd ?? directoryOf(data)
           const source = readString(data, "source")
+          const parentSessionId = distinctParentSessionId(data, sessionId)
+          if (parentSessionId) rememberParentSession(parentSessions, sessionId, parentSessionId)
           return {
             ok: true,
             event: {
@@ -132,21 +140,39 @@ export function createOpenCodeEventTranslator(
               sessionId,
               cwd,
               ...(source === undefined ? {} : { source }),
+              ...(parentSessionId === undefined ? {} : { parentSessionId }),
             },
           }
         }
 
-        case "session.deleted":
+        case "session.deleted": {
+          const parentSessionId = distinctParentSessionId(data, sessionId) ?? parentSessions.get(sessionId)
+          parentSessions.delete(sessionId)
           return {
             ok: true,
-            event: { kind: "session.end", ide: "opencode", sessionId, reason: "deleted" },
+            event: {
+              kind: "session.end",
+              ide: "opencode",
+              sessionId,
+              reason: "deleted",
+              ...(parentSessionId === undefined ? {} : { parentSessionId }),
+            },
           }
+        }
 
-        case "session.idle":
+        case "session.idle": {
+          const parentSessionId = distinctParentSessionId(data, sessionId) ?? parentSessions.get(sessionId)
           return {
             ok: true,
-            event: { kind: "session.end", ide: "opencode", sessionId, reason: "idle" },
+            event: {
+              kind: "session.end",
+              ide: "opencode",
+              sessionId,
+              reason: "idle",
+              ...(parentSessionId === undefined ? {} : { parentSessionId }),
+            },
           }
+        }
 
         case "session.compaction.ended":
           return { ok: true, event: { kind: "compaction.after", ide: "opencode", sessionId } }
@@ -299,6 +325,25 @@ function rememberCall(
     const oldest = calls.keys().next().value
     if (oldest !== undefined) calls.delete(oldest)
   }
+}
+
+// rememberParentSession - bounded tracking of child subagent sessions seen on `session.created`.
+function rememberParentSession(
+  parentSessions: Map<string, string>,
+  sessionId: string,
+  parentSessionId: string,
+): void {
+  parentSessions.set(sessionId, parentSessionId)
+  if (parentSessions.size > MAX_TRACKED_CALLS) {
+    const oldest = parentSessions.keys().next().value
+    if (oldest !== undefined) parentSessions.delete(oldest)
+  }
+}
+
+// distinctParentSessionId - OpenCode child session parentage (`parentID` / `parentSessionID`), distinct from `sessionID`.
+function distinctParentSessionId(data: Record<string, unknown>, sessionId: string): string | undefined {
+  const parent = readString(data, "parentID") ?? readString(data, "parentSessionID")
+  return parent && parent !== sessionId ? parent : undefined
 }
 
 // directoryOf - the directory the session works in. OpenCode V2 names it under `location`.

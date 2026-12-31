@@ -35,7 +35,7 @@
             "type": "array"
           },
           "facts": {
-            "description": "One string of prose that states what the message says, not a list or an object. Example: \"Simon approves Q1 to Q3 and asks for notes on the tasks.\"",
+            "description": "One string of prose that states what the message says, not a list or an object. Example: \"the developer approves Q1 to Q3 and asks for notes on the tasks.\"",
             "type": "string"
           },
           "mood": {
@@ -133,7 +133,7 @@
     },
     "input": {
       "chat": "read-only question: report the \"type\" field of package.json",
-      "facts": "Simon asks a read-only question: read package.json in the working directory and report the value of its \"type\" field."
+      "facts": "the developer asks a read-only question: read package.json in the working directory and report the value of its \"type\" field."
     },
     "messageID": "msg_25cca7092001wj6CZ4MQ1hBDzi",
     "sessionID": "ses_da33594cfffed8Y0j5FQ0s70mV",

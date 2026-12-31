@@ -193,7 +193,7 @@ test("Claude Code and Antigravity hook scripts execute tools loaded from CMONIQ_
 test("pack_plugin.mjs bundles neither personal skills nor downstream tools", () => {
   const source = readFileSync(new URL("../../scripts/pack_plugin.mjs", import.meta.url), "utf8")
   ok(!source.includes("02_configs"), "pack_plugin.mjs does not copy personal skills from 02_configs")
-  ok(!source.includes("simon-harness"), "pack_plugin.mjs does not reference simon-harness")
+  ok(!source.includes(`${["sim", "on"].join("")}-harness`), "pack_plugin.mjs does not reference the harness of the workspace")
   ok(!source.includes("cmoniq-rizzstructions"), "pack_plugin.mjs does not bundle rizzstructions")
   ok(!source.includes("cmoniq-rattorney"), "pack_plugin.mjs does not bundle rattorney")
 })

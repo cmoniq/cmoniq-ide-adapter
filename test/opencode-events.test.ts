@@ -223,6 +223,41 @@ function busDataOf(name: string): Record<string, unknown> {
   return readOpenCodePayload(name).data as Record<string, unknown>
 }
 
+test("OpenCode child sessions with distinct parentID carry parentSessionId across session.start, prompt, and session.end and mark program origin (SRQ-AIA-001, SRQ-AIA-016)", () => {
+  const childAdapter = createOpenCodeAdapter({}, { cwd: "/tmp/opencode/oc-record" })
+  const created = childAdapter.translate({
+    kind: "session.created",
+    payload: {
+      ...busDataOf("session-created.json"),
+      sessionID: "ses_child_1",
+      parentID: "ses_parent_1",
+    },
+  })
+  ok(created.ok && created.event?.kind === "session.start")
+  strictEqual(created.event.parentSessionId, "ses_parent_1")
+
+  const prompt = childAdapter.translate({
+    kind: "prompt",
+    payload: {
+      sessionID: "ses_child_1",
+      messageID: "msg_child_1",
+      prompt: { text: "inspect docs", files: [] },
+    },
+  })
+  ok(prompt.ok && prompt.event?.kind === "prompt")
+  strictEqual(prompt.event.origin, "program")
+  deepStrictEqual(prompt.event.marks, ["ide:subagent"])
+  strictEqual(prompt.event.parentSessionId, "ses_parent_1")
+  deepStrictEqual(prompt.event.sender, { name: "opencode-subagent", sessionId: "ses_parent_1" })
+
+  const idle = childAdapter.translate({
+    kind: "session.idle",
+    payload: { sessionID: "ses_child_1" },
+  })
+  ok(idle.ok && idle.event?.kind === "session.end")
+  strictEqual(idle.event.parentSessionId, "ses_parent_1")
+})
+
 test("the start of a session comes from the data of the bus (SRQ-AIA-002)", () => {
   const data = busDataOf("session-created.json")
   const event = busEventOf("session-created.json")

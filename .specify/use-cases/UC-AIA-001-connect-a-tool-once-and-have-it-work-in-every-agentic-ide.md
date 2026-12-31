@@ -10,10 +10,10 @@ draft_state: ai-generated
 > **Status:** Partly built. SRQ-AIA-001, 002, 003, 006, 007, 008, 009,
 > 011, 012, 013, 014, 015, 016, 017, 018, 019, 020, 021, 022, 024 and 025 are implemented; SRQ-AIA-026 (local live session discovery, focus/attach, and live messaging) is open.
 >
-> **Required by:** [PRQ-AIA-001](../intent/PRQ-AIA-001-the-tools-of-simon-ide-reach-every-agentic-ide-through-one-interface.md)
+> **Required by:** [PRQ-AIA-001](../intent/PRQ-AIA-001-the-tools-of-workspace-ide-reach-every-agentic-ide-through-one-interface.md)
 
 - **Primary actor:** the developer, as the author of a tool. **Supporting actors:** the agentic IDEs.
-- **Story:** Simon adds the read budget to rattorney once against the events and actions; the
+- **Story:** The developer adds the read budget to rattorney once against the events and actions; the
   read-budget implementation in rattorney works in OpenCode, Claude Code, Codex and Antigravity
   without IDE-specific code.
 - **Basic flow:** 1. The developer adds the read budget to rattorney as a response to a session event.

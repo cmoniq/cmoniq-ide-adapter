@@ -60,7 +60,7 @@ test("a command counts by what the shell reads, not by its signs", () => {
     "git log --format='%h > %s'",
     "env -S \"echo hi\"",
     "git -c core.pager=cat log --oneline -3",
-    "git -c user.name=Simon status",
+    "git -c user.name=Developer status",
   ]
   const writes = [
     "echo done>status.txt",
@@ -91,12 +91,12 @@ test("a command in the text of `env -S` and a program in a setting of `git -c` c
   // A setting of git that names a program runs that program; only a program the check knows reads.
   assert.equal(shellCommandWrites("git -c core.fsmonitor=myhook status"), true)
   assert.equal(shellCommandWrites("git -c core.pager=cat log --oneline -3"), false)
-  assert.equal(shellCommandWrites("git -c user.name=Simon status"), false)
+  assert.equal(shellCommandWrites("git -c user.name=Developer status"), false)
   assert.equal(shellCommandWrites("git --config-env=core.fsmonitor=FSM status"), true)
   // The environment of the command sets a setting of git the same way.
   assert.equal(shellCommandWrites("GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=myhook git status"), true)
   assert.equal(shellCommandWrites("GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=cat git log"), false)
-  assert.equal(shellCommandWrites("GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=Simon git status"), false)
+  assert.equal(shellCommandWrites("GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=Developer git status"), false)
 })
 
 test("the place of a command in a list does not change its answer", () => {
@@ -139,7 +139,7 @@ test("wsl invocations unwrap read-only bash -ic/-lc and direct reads while faili
   const reads = [
     "wsl bash -ic 'git log --oneline -3'",
     "wsl bash -lc 'cd /repo && git diff --stat'",
-    "wsl.exe -d Ubuntu -u simon --cd /repo bash -ilc 'git status'",
+    "wsl.exe -d Ubuntu -u operator --cd /repo bash -ilc 'git status'",
     "wsl --distribution=Ubuntu -- bash --login -c 'journalctl --user -n 10 --no-pager'",
     'wsl bash -ic "cd \\$HOME/repo && git log -n 2"',
     "wsl -e git status",
