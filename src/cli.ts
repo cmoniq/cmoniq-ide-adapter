@@ -170,7 +170,12 @@ function lineOf(entry: PermissionEntry): string {
   return `${entry.effect.padEnd(5)} ${parts.join(" | ")}`
 }
 
-/** Show the proposals: the tools and the personal file, with what the lock holds already. */
+/** The lines that name the approved entries that the next approval retires. */
+function retiredLinesOf(retired: readonly PermissionEntry[]): string {
+  return retired.map((entry) => `  - ${entry.effect} ${entry.kind}(${entry.resource})\n`).join("")
+}
+
+/** Show the proposals, with what the lock holds already and what an approval would retire. */
 function planCommand(env: NodeJS.ProcessEnv): number {
   const tools = toolProposals(env)
   const personal = personalProposals(env)
@@ -185,6 +190,8 @@ function planCommand(env: NodeJS.ProcessEnv): number {
     const known = approved.has(`${entry.kind}:${entry.resource}:${entry.effect}`)
     process.stdout.write(`  ${known ? "[approved]" : "[proposed]"} ${lineOf(entry)}\n`)
   }
+  const retired = retiredEntries(env)
+  if (retired.length > 0) process.stdout.write(`An approval retires:\n${retiredLinesOf(retired)}`)
   return 0
 }
 
@@ -244,7 +251,9 @@ function statusCommand(env: NodeJS.ProcessEnv): number {
   const retired = retiredEntries(env)
   process.stdout.write(`The lock holds ${approved.length} approved entries.\n`)
   if (waiting.length > 0) process.stdout.write(`${waiting.length} proposals wait for an approval.\n`)
-  if (retired.length > 0) process.stdout.write(`${retired.length} approved entries are retired.\n`)
+  if (retired.length > 0) {
+    process.stdout.write(`${retired.length} approved entries are retired by the next approval:\n${retiredLinesOf(retired)}`)
+  }
 
   for (const target of antigravityHooksTargets(env)) {
     const hooksMissing = antigravityHooksDrift(target.path, approved, target)

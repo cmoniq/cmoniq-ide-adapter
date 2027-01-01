@@ -2,6 +2,18 @@
 
 All notable changes to `@cmoniq/cmoniq-ide-adapter` are documented in this file.
 
+## 0.20.1 - 2027-01-01
+
+### Fixed
+
+- `ide-adapter tools disable` now requires `--all` to switch off every Cmoniq tool across every IDE, preventing accidental global disables when no tool or IDE flag is passed.
+- `ide-adapter mcp unwire` now preserves user-configured MCP servers and leaves only Cmoniq-managed entries removed.
+- `ide-adapter tools status` and related commands now name retired registry entries clearly and refuse unknown tool names instead of ignoring them.
+
+### Documentation
+
+- Documented `ide-adapter tools disable --all` and added documented user workflows (`WORKFLOWS.md`).
+
 ## 0.20.0 - 2026-12-31
 
 ### Added

@@ -139,7 +139,7 @@ const APPROVALS = [
   "ide-adapter settings --an-option approve",
 ]
 
-test("an agent that approves permission entries needs the developer, whichever Cmoniq tool runs the approval", async () => {
+test("WF-AIA-01: an agent that approves permission entries needs the developer, whichever Cmoniq tool runs the approval", async () => {
   await withMachine(async (env) => {
     for (const ide of AGENTIC_IDES) {
       for (const command of APPROVALS) {
@@ -217,7 +217,7 @@ const LOCK_WRITES = [
   "Set-Content \"$env:USERPROFILE\\.config\\cmoniq\\agent-settings.lock.json\" '{}'",
 ]
 
-test("an agent that writes the lock with a command is refused, however the command spells the folder", async () => {
+test("WF-AIA-01: an agent that writes the lock with a command is refused, however the command spells the folder", async () => {
   await withMachine(async (env) => {
     for (const ide of AGENTIC_IDES) {
       for (const command of LOCK_WRITES) {

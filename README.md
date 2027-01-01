@@ -149,7 +149,8 @@ ide-adapter mcp status        # report wired/unwired state and drift across IDEs
 
 # Registry runtime toggles (eliminates hand-editing cmoniq-tools.json)
 ide-adapter tools status                              # show global, per-IDE, and per-tool enablement
-ide-adapter tools enable|disable [--ide <id>] [<tool>] # update toggles atomically at any scope
+ide-adapter tools enable|disable [--ide <id>] [<tool>] # update toggles atomically for a tool, an IDE, or both
+ide-adapter tools disable --all                       # switch every tool off in every IDE (undo: tools enable)
 
 # IDE quota statusLine wiring and passive stream ingestion (forwards to quotapus sync-quota --from-stdin)
 ide-adapter quota status [--ide claude-code] [--json] # inspect Claude Code statusLine ownership

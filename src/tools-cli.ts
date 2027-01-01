@@ -21,10 +21,11 @@ const TOOLS_USAGE = `Usage: ide-adapter tools <command> [tool] [options]
 Commands:
   status   Show global, per-IDE, and per-tool enablement in the Cmoniq tools registry
   enable   Enable Cmoniq globally, for one IDE (--ide), for one tool, or one tool in one IDE
-  disable  Disable Cmoniq globally, for one IDE (--ide), for one tool, or one tool in one IDE
+  disable  Disable Cmoniq for one IDE (--ide), one tool, one tool in one IDE, or globally (--all)
 
 Options:
   --ide <id>   Scope toggle or status to one IDE: ${AGENTIC_IDES.join(", ")}
+  --all        With disable: switch off every Cmoniq tool in every IDE
   --json       Emit machine-readable JSON output
   --help, -h   Show this usage and exit
 `
@@ -35,6 +36,7 @@ interface ParsedToolsArgs {
   readonly subcommand: "status" | "enable" | "disable"
   readonly tool?: string
   readonly ide?: AgenticIde
+  readonly all: boolean
   readonly json: boolean
 }
 
@@ -52,6 +54,7 @@ function parseToolsArgs(
   }
   let tool: string | undefined
   let ide: AgenticIde | undefined
+  let all = false
   let json = false
 
   for (let index = 0; index < rest.length; index += 1) {
@@ -59,6 +62,13 @@ function parseToolsArgs(
     if (arg === "--help" || arg === "-h") return { help: true }
     if (arg === "--json") {
       json = true
+      continue
+    }
+    if (arg === "--all") {
+      if (subcommand !== "disable") {
+        return { error: `--all belongs to "ide-adapter tools disable". Way out: run "ide-adapter tools ${subcommand}" without it.` }
+      }
+      all = true
       continue
     }
     if (arg === "--ide") {
@@ -75,7 +85,7 @@ function parseToolsArgs(
     }
     if (arg.startsWith("-")) {
       return {
-        error: `Unknown option "${arg}". Valid options: --ide <ide>, --json, --help, -h. Way out: run "ide-adapter tools --help".`,
+        error: `Unknown option "${arg}". Valid options: --ide <ide>, --all, --json, --help, -h. Way out: run "ide-adapter tools --help".`,
       }
     }
     if (tool !== undefined) {
@@ -83,7 +93,32 @@ function parseToolsArgs(
     }
     tool = arg.trim()
   }
-  return { subcommand: subcommand as ParsedToolsArgs["subcommand"], tool, ide, json }
+  return { subcommand: subcommand as ParsedToolsArgs["subcommand"], tool, ide, all, json }
+}
+
+/** The sentence that names the registered tools. */
+function registeredToolsSentence(registry: CmoniqToolsRegistry): string {
+  const known = Object.keys(registry.tools).sort()
+  return known.length > 0 ? `Registered tools: ${known.join(", ")}.` : "No tools are registered yet."
+}
+
+/** The error of a tool name that the registry does not hold, or `undefined` for a registered tool. */
+export function unregisteredToolError(registry: CmoniqToolsRegistry, tool: string): string | undefined {
+  if (Object.hasOwn(registry.tools, tool)) return undefined
+  return `Tool "${tool}" is not registered in the Cmoniq tools registry. ${registeredToolsSentence(registry)}`
+}
+
+/** The refusal of a `disable` whose scope is missing or contradictory, or `undefined` for a clear scope. */
+function disableScopeRefusal(parsed: ParsedToolsArgs, registry: CmoniqToolsRegistry): string | undefined {
+  if (parsed.subcommand !== "disable") return undefined
+  const scoped = parsed.tool !== undefined || parsed.ide !== undefined
+  if (scoped !== parsed.all) return undefined
+  const cause = scoped ? "--all cannot be combined with a tool or --ide." : "No tool, no --ide and no --all was named."
+  return (
+    `REFUSED: ${cause} Nothing was changed. ${registeredToolsSentence(registry)}\n` +
+    "To disable one tool, run: ide-adapter tools disable <tool>\n" +
+    "To disable every tool in every IDE, run: ide-adapter tools disable --all\n"
+  )
 }
 
 /** Build the updated registry after applying an enable/disable toggle at one of the 4 scopes. */
@@ -110,14 +145,8 @@ export function applyToolToggle(
   }
 
   const toolName = tool as string
-  if (!Object.hasOwn(registry.tools, toolName)) {
-    const known = Object.keys(registry.tools).sort()
-    const suffix = known.length > 0 ? ` Registered tools: ${known.join(", ")}.` : " No tools are registered yet."
-    return {
-      ok: false,
-      error: `Tool "${toolName}" is not registered in the Cmoniq tools registry.${suffix}`,
-    }
-  }
+  const unregistered = unregisteredToolError(registry, toolName)
+  if (unregistered !== undefined) return { ok: false, error: unregistered }
   const existingTool = registry.tools[toolName]
   if (ide === undefined) {
     return {
@@ -162,6 +191,11 @@ export function runToolsCli(argv: readonly string[], env: NodeJS.ProcessEnv = pr
   const registry = readCmoniqToolsRegistry(registryPath)
 
   if (parsed.subcommand === "status") {
+    const unregistered = parsed.tool === undefined ? undefined : unregisteredToolError(registry, parsed.tool)
+    if (unregistered !== undefined) {
+      process.stderr.write(`ERROR: ${unregistered}\n`)
+      return 1
+    }
     const idesToCheck = parsed.ide ? [parsed.ide] : [...AGENTIC_IDES]
     const envDisabled = env[CMONIQ_DISABLED_ENV]?.trim() === "1"
     const tools = Object.keys(registry.tools)
@@ -212,6 +246,12 @@ export function runToolsCli(argv: readonly string[], env: NodeJS.ProcessEnv = pr
       process.stdout.write(`  - ${item.name} (${item.enabled ? "enabled" : "disabled"}${gov}${mcp}) [${ideSummary}]\n`)
     }
     return 0
+  }
+
+  const scopeRefusal = disableScopeRefusal(parsed, registry)
+  if (scopeRefusal !== undefined) {
+    process.stderr.write(scopeRefusal)
+    return 2
   }
 
   const enabled = parsed.subcommand === "enable"

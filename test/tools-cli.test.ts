@@ -32,7 +32,7 @@ function captureCli(argv: readonly string[], env: NodeJS.ProcessEnv): {
   }
 }
 
-test("ide-adapter tools enable/disable/status manages all 4 scopes without losing custom fields", () => {
+test("WF-AIA-02: ide-adapter tools enable/disable/status manages all 4 scopes without losing custom fields", () => {
   const dir = mkdtempSync(join(tmpdir(), "ide-adapter-tools-cli-"))
   try {
     const registryPath = join(dir, "cmoniq-tools.json")
@@ -92,7 +92,7 @@ test("ide-adapter tools enable/disable/status manages all 4 scopes without losin
     assert.equal(readCmoniqToolsRegistry(registryPath).tools["rattorney"]?.enabled, true)
 
     // 4. Global toggle
-    const dGlobal = captureCli(["tools", "disable", "--json"], env)
+    const dGlobal = captureCli(["tools", "disable", "--all", "--json"], env)
     assert.equal(dGlobal.code, 0)
     assert.equal(JSON.parse(dGlobal.stdout).scope, "global")
     assert.equal(readCmoniqToolsRegistry(registryPath).enabled, false)
@@ -123,7 +123,7 @@ test("ide-adapter tools enable/disable/status manages all 4 scopes without losin
   }
 })
 
-test("ide-adapter tools refuses unknown tool, unknown IDE, and unknown flags without mutating the registry", () => {
+test("WF-AIA-02: ide-adapter tools refuses unknown tool, unknown IDE, and unknown flags without mutating the registry", () => {
   const dir = mkdtempSync(join(tmpdir(), "ide-adapter-tools-refuse-"))
   try {
     const registryPath = join(dir, "cmoniq-tools.json")
@@ -134,6 +134,11 @@ test("ide-adapter tools refuses unknown tool, unknown IDE, and unknown flags wit
     const missingTool = captureCli(["tools", "disable", "nonexistent"], env)
     assert.equal(missingTool.code, 1)
     assert.match(missingTool.stderr, /not registered/)
+
+    const missingStatus = captureCli(["tools", "status", "nonexistent"], env)
+    assert.equal(missingStatus.code, 1)
+    assert.match(missingStatus.stderr, /"nonexistent" is not registered.*Registered tools: rattorney\./)
+    assert.equal(missingStatus.stdout, "")
 
     const badIde = captureCli(["tools", "disable", "--ide", "cursor"], env)
     assert.equal(badIde.code, 2)
@@ -154,6 +159,43 @@ test("ide-adapter tools refuses unknown tool, unknown IDE, and unknown flags wit
     assert.match(badRoot.stderr, /REFUSED:.*Unknown command "bogus"/)
 
     assert.equal(readFileSync(registryPath, "utf8"), original)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("TST-AIA-030, WF-AIA-02: tools disable switches every tool off only with --all and no other scope", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ide-adapter-tools-all-"))
+  try {
+    const registryPath = join(dir, "cmoniq-tools.json")
+    const original = JSON.stringify({ version: 1, tools: { reqcoon: {}, rattorney: {} } }, null, 2) + "\n"
+    writeFileSync(registryPath, original, "utf8")
+    const env: NodeJS.ProcessEnv = { CMONIQ_TOOLS_FILE: registryPath }
+
+    for (const scope of [[], ["--json"], ["--all", "rattorney"], ["--all", "--ide", "codex"], ["rattorney", "--ide", "codex", "--all"]]) {
+      const refused = captureCli(["tools", "disable", ...scope], env)
+      assert.equal(refused.code, 2, scope.join(" "))
+      assert.match(refused.stderr, /^REFUSED: /)
+      assert.match(refused.stderr, /Registered tools: rattorney, reqcoon\./)
+      assert.match(refused.stderr, /ide-adapter tools disable <tool>/)
+      assert.match(refused.stderr, /ide-adapter tools disable --all/)
+      assert.equal(refused.stdout, "")
+      assert.equal(readFileSync(registryPath, "utf8"), original)
+    }
+    for (const subcommand of ["enable", "status"]) {
+      const refused = captureCli(["tools", subcommand, "--all"], env)
+      assert.equal(refused.code, 2, subcommand)
+      assert.match(refused.stderr, /--all belongs to "ide-adapter tools disable"/)
+    }
+    assert.equal(readFileSync(registryPath, "utf8"), original)
+
+    assert.equal(captureCli(["tools", "disable", "--all"], env).code, 0)
+    const registry = readCmoniqToolsRegistry(registryPath)
+    for (const ide of ["opencode", "claude-code", "antigravity", "codex"] as const) {
+      for (const tool of ["rattorney", "reqcoon"]) assert.equal(isCmoniqToolEnabledForIde(registry, { ide, tool, env }), false)
+    }
+    assert.equal(captureCli(["tools", "enable"], env).code, 0)
+    assert.equal(readCmoniqToolsRegistry(registryPath).enabled, true)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

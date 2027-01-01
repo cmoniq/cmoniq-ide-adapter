@@ -4,9 +4,11 @@
  * Manages opt-in MCP server wiring across Claude Code, Antigravity, Codex, and git-managed
  * OpenCode (drift-only) from neutral `mcpServer` declarations in the Cmoniq tools registry.
  */
+import { cmoniqToolsPath, readCmoniqToolsRegistry } from "@cmoniq/cmoniq-config"
 import { AGENTIC_IDES, type AgenticIde } from "../events.js"
 import { detectInstalledIdes } from "../plugin-slot/ide-plugin-descriptions.js"
 import { mcpServerWired } from "../skills/mcp-wiring.js"
+import { unregisteredToolError } from "../tools-cli.js"
 import { checkClaudeToolSearchEnv } from "./check-claude-tool-search.js"
 import {
   declaredMcpServers,
@@ -141,6 +143,15 @@ export function runMcpCli(argv: readonly string[], env: NodeJS.ProcessEnv = proc
     return 2
   }
 
+  // NOTE: `unwire` checks the name below: it may remove the recorded server of a tool that has left the registry.
+  if (parsed.tool !== undefined && parsed.subcommand !== "unwire") {
+    const unregistered = unregisteredToolError(readCmoniqToolsRegistry(cmoniqToolsPath(env)), parsed.tool)
+    if (unregistered !== undefined) {
+      process.stderr.write(`ERROR: ${unregistered}\n`)
+      return 1
+    }
+  }
+
   const targetIdes = resolveTargetIdes(parsed.ides, env)
   const declared = declaredMcpServers(env)
   const owned = readOwnedMcpServers(env)
@@ -237,7 +248,15 @@ export function runMcpCli(argv: readonly string[], env: NodeJS.ProcessEnv = proc
   }
 
   // unwire
-  const removeSet = parsed.tool !== undefined ? [parsed.tool] : [...new Set([...owned, ...declared.map((d) => d.name)])]
+  const removable = [...new Set([...owned, ...declared.map((d) => d.name)])].sort()
+  if (parsed.tool !== undefined && !removable.includes(parsed.tool)) {
+    const suffix = removable.length > 0 ? `Removable servers: ${removable.join(", ")}.` : "There are no removable servers."
+    process.stderr.write(
+      `ERROR: "${parsed.tool}" is neither declared by a Cmoniq tool nor recorded as written by ide-adapter, so it stays. ${suffix}\n`,
+    )
+    return 1
+  }
+  const removeSet = parsed.tool !== undefined ? [parsed.tool] : removable
   const reports: McpMergeReport[] = []
   for (const ide of targetIdes) {
     reports.push(applyMcpForIde(ide, env, [], removeSet, parsed.dryRun))

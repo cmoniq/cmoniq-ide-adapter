@@ -142,7 +142,7 @@ test("Codex writes prefix_rule file and merges approval_policy without touching 
   }
 })
 
-test("settings approve rolls out across Antigravity, Claude Code, Codex and reports OpenCode", () => {
+test("WF-AIA-01: settings approve rolls out across Antigravity, Claude Code, Codex and reports OpenCode", () => {
   const home = mkdtempSync(join(tmpdir(), "ide-adapter-all-"))
   try {
     const configDir = join(home, ".config", "cmoniq")
@@ -210,6 +210,42 @@ test("CLI prints usage and exits 0 on --help without side effects, and refuses u
     assert.equal(runCli(["bogus", "--help"], env), 2)
     assert.equal(runCli(["--version", "--bogus"], env), 2)
     assert.throws(() => readFileSync(join(home, ".claude", "settings.json"), "utf8"))
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test("WF-AIA-01: settings status and plan name every entry that the next approval retires", () => {
+  const home = mkdtempSync(join(tmpdir(), "ide-adapter-retired-"))
+  const write = process.stdout.write.bind(process.stdout)
+  const env = { HOME: home, XDG_CONFIG_HOME: join(home, ".config") }
+  const outputOf = (command: string): string => {
+    let written = ""
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      written += String(chunk)
+      return true
+    }) as typeof process.stdout.write
+    try {
+      assert.equal(runCli(["settings", command], env), 0)
+    } finally {
+      process.stdout.write = write
+    }
+    return written
+  }
+  try {
+    const configDir = join(home, ".config", "cmoniq")
+    mkdirSync(configDir, { recursive: true })
+    const personalFile = join(configDir, "agent-settings.json")
+    const kept = { kind: "command", resource: "kept-command", effect: "allow" }
+    const retired = { kind: "command", resource: "retired-command", effect: "ask" }
+    writeFileSync(personalFile, JSON.stringify({ entries: [kept, retired] }), "utf8")
+    outputOf("approve")
+    writeFileSync(personalFile, JSON.stringify({ entries: [kept] }), "utf8")
+
+    for (const command of ["status", "plan"]) {
+      const lines = outputOf(command).split("\n").filter((line) => line.includes("retired-command"))
+      assert.deepEqual(lines, ["  - ask command(retired-command)"], command)
+    }
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

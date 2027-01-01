@@ -221,6 +221,14 @@ test("onlyWhenAbsent activates rizzstructions MCP when rattorney is disabled and
     const codexDesired = desiredMcpServersForIde("codex", env)
     assert.deepEqual(codexDesired, [])
 
+    for (const command of ["plan", "status", "wire"]) {
+      const unknownTool = captureCli(["mcp", command, "--ide", "claude-code", "--tool", "nonexistent"], env)
+      assert.equal(unknownTool.code, 1, command)
+      assert.match(unknownTool.stderr, /"nonexistent" is not registered.*Registered tools: rattorney, rizzstructions\./)
+      assert.equal(unknownTool.stdout, "")
+    }
+    assert.equal(existsSync(mcpLockPath(env)), false)
+
     const badIde = captureCli(["mcp", "plan", "--ide", "vscode"], env)
     assert.equal(badIde.code, 2)
     assert.match(badIde.stderr, /REFUSED:.*Unknown IDE "vscode"/)
@@ -372,6 +380,38 @@ test("checkClaudeToolSearchEnv resolves loopback squirrelevant proxy upstreams b
       }),
       undefined,
     )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("mcp unwire --tool keeps a server of the user and still removes a recorded server that left the registry", () => {
+  const { dir, env, registryPath } = setupIsolatedEnv()
+  try {
+    upsertCmoniqToolEntry(registryPath, "rattorney", { mcpServer: { command: "rattorney", args: ["mcp"] } })
+    upsertCmoniqToolEntry(registryPath, "no-server", {})
+    const claudeFile = claudeCodeMcpFile(env)
+    writeFileSync(claudeFile, JSON.stringify({ mcpServers: { "my-own": { command: "mine" }, "no-server": { command: "mine" } } }), "utf8")
+    writeFileSync(codexMcpFile(env), '[mcp_servers.my-own]\ncommand = "mine"\n', "utf8")
+    assert.equal(captureCli(["mcp", "wire", "--ide", "claude-code,codex"], env).code, 0)
+    const files = [claudeFile, codexMcpFile(env), mcpLockPath(env)]
+    const before = files.map((file) => readFileSync(file, "utf8"))
+
+    for (const name of ["my-own", "no-server"]) {
+      const refused = captureCli(["mcp", "unwire", "--ide", "claude-code,codex", "--tool", name], env)
+      assert.equal(refused.code, 1, name)
+      assert.ok(refused.stderr.includes(`"${name}"`), refused.stderr)
+      assert.match(refused.stderr, /Removable servers: rattorney\./)
+      assert.equal(refused.stdout, "")
+      assert.deepEqual(files.map((file) => readFileSync(file, "utf8")), before)
+    }
+
+    writeFileSync(registryPath, JSON.stringify({ version: 1, tools: {} }), "utf8")
+    assert.equal(captureCli(["mcp", "unwire", "--ide", "claude-code,codex", "--tool", "rattorney"], env).code, 0)
+    assert.equal(mcpServerWired("claude-code", "rattorney", env), false)
+    assert.equal(mcpServerWired("codex", "rattorney", env), false)
+    assert.equal(mcpServerWired("claude-code", "my-own", env), true)
+    assert.equal(mcpServerWired("codex", "my-own", env), true)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
